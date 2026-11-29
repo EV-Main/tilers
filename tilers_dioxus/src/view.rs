@@ -14,9 +14,6 @@ use tilers_core::{Band, CSS, Config, Frame, Group, GroupId, MinSize, PackedState
 
 use crate::{lock::Scope, panel::DockPanel};
 
-/// Names each dock to the lock scopes around it.
-static DOCKS: AtomicU64 = AtomicU64::new(0);
-
 /// Imperative handle over the packed layout, handed to the host via `on_band`: a thin wrapper
 /// over the root-scope `Signal<PackedState>` so the host can script tiles, save/load, and read the
 /// live band from *outside* [`PackedArea`]'s subtree. Every method is a `read`/`write` of the one
@@ -26,7 +23,6 @@ pub struct PackedApi {
 	state: Signal<PackedState>,
 	panels: Signal<Vec<DockPanel>>,
 }
-
 impl PackedApi {
 	/// `group`'s panels must already be in `panels`: their declared mins floor the tile.
 	pub fn place(&mut self, group: Group, w: u32, h: u32) {
@@ -661,6 +657,7 @@ pub fn PackedArea(
 		}
 	}
 }
+
 /// What [`PackedArea`]'s `actions` renders for: one tile or float, and the handle to act on it.
 #[derive(Clone, PartialEq)]
 pub struct Tile {
@@ -672,6 +669,8 @@ pub struct Tile {
 	pub floating: bool,
 	pub api: PackedApi,
 }
+/// Names each dock to the lock scopes around it.
+static DOCKS: AtomicU64 = AtomicU64::new(0);
 
 /// A press on a host's control in a tab's label is the control's: it never starts a tab drag, whose
 /// capture surface would take the click.

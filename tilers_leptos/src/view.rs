@@ -18,9 +18,6 @@ use tilers_core::{Band, CSS, Config, Group, GroupId, MinSize, PackedState, Panel
 
 use crate::{lock::Scope, panel::DockPanel};
 
-/// Names each dock to the lock scopes around it.
-static DOCKS: AtomicU64 = AtomicU64::new(0);
-
 /// Imperative handle over the packed layout, handed to the host via `on_band`: a thin wrapper over
 /// the thread-local `RwSignal<PackedState>` so the host can script tiles, save/load, and read the
 /// live band from outside the component. Every method is a `with`/`update` of the one cell.
@@ -29,7 +26,6 @@ pub struct PackedApi {
 	state: RwSignal<PackedState, LocalStorage>,
 	panels: RwSignal<Vec<DockPanel>>,
 }
-
 impl PackedApi {
 	/// `group`'s panels must already be in `panels`: their declared mins floor the tile.
 	pub fn place(&self, group: Group, w: u32, h: u32) {
@@ -598,6 +594,9 @@ pub fn PackedArea(
 		</div>
 	}
 }
+
+/// Names each dock to the lock scopes around it.
+static DOCKS: AtomicU64 = AtomicU64::new(0);
 
 fn mins(panels: &[DockPanel]) -> HashMap<PanelId, MinSize> {
 	panels.iter().map(|p| (p.id.clone(), p.min)).collect()
