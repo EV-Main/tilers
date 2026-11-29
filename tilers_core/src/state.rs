@@ -59,7 +59,7 @@ pub struct PackedState {
 	/// Every panel's declared min, mirrored from the binding's panel list. Host intent, not layout:
 	/// floors are re-derived from it ([`refloor`](Self::refloor)) whenever the step or a tile's tabs change.
 	panels: HashMap<PanelId, MinSize>,
-	/// The user can't change which tiles exist, or where or how large they are; the host can.
+	/// Its lock scope's; the user is held only while no float is open ([`held`](Self::held)).
 	locked: bool,
 	band: Band,
 	drag: Option<Drag>,
@@ -377,18 +377,19 @@ impl PackedState {
 		self.refloor();
 	}
 
-	/// Whether the dock's lock scope holds it — the binding mirrors the nearest one here on each change.
-	/// As it locks, a drag in flight lands nowhere and a resize ends where it is.
+	/// Whether the dock's lock scope locks it — the binding mirrors the nearest one here on each change.
+	/// As it holds, a drag in flight lands nowhere and a resize ends where it is.
 	pub fn set_locked(&mut self, locked: bool) {
 		self.locked = locked;
-		if locked {
-			if self.drag.as_ref().is_some_and(|d| d.float_at.is_none()) {
-				self.drag_cancel();
-			}
-			if self.resize.as_ref().is_some_and(|r| self.grid.cells.iter().any(|c| c.group.id == r.gid)) {
-				self.resize_end();
-			}
+		if self.held() {
+			self.drag_cancel();
+			self.resize_end();
 		}
+	}
+
+	/// The lock holds only a dock without floats: a float would have nowhere to dock.
+	fn held(&self) -> bool {
+		self.locked && self.grid.floats.is_empty()
 	}
 
 	/// The floor a tile hosting `tabs` gets at `step`: the max of their resolved mins. A placement and a
@@ -624,8 +625,7 @@ impl PackedState {
 			return; // one gesture at a time: a drag would drop the cells the resize addresses
 		}
 		self.focus(gid);
-		let floating = self.grid.floats.iter().any(|f| f.group.id == gid);
-		if self.locked && !floating {
+		if self.held() {
 			return; // a locked tile stays where it is
 		}
 		let (w, h, float_at) = match self.grid.floats.iter().find(|f| f.group.id == gid) {
@@ -693,8 +693,8 @@ impl PackedState {
 		if self.resize.is_some() {
 			return; // one gesture at a time: a drag would drop the cells the resize addresses
 		}
-		if self.locked {
-			return; // a locked dock takes no landing
+		if self.held() {
+			return; // a held dock takes no landing
 		}
 		let hosted = self
 			.grid
@@ -758,8 +758,8 @@ impl PackedState {
 	/// a no-op without a DOM).
 	pub fn drag_move(&mut self, cursor: (f64, f64)) {
 		let Some(mut d) = self.drag.clone() else { return };
-		if self.locked && d.float_at.is_none() {
-			return; // it would land in the grid: it never arms, so its release is a click
+		if self.held() {
+			return; // it never arms, so its release is a click
 		}
 		d.cursor = cursor;
 		if !d.armed {
@@ -949,8 +949,8 @@ impl PackedState {
 
 	/// Begin a resize of tile or float `gid` from `grip` at the pointer `(px, py)`.
 	pub fn resize_start(&mut self, gid: GroupId, grip: Grip, px: f64, py: f64) {
-		if self.drag.is_some() || (self.locked && self.grid.cells.iter().any(|c| c.group.id == gid)) {
-			return; // one gesture at a time, none on a locked tile
+		if self.drag.is_some() || self.held() {
+			return; // one gesture at a time, none in a held dock
 		}
 		self.resize_end(); // a second pointer on another grip: the first gesture ends where it is
 		let free_left = match self.grid.cells.iter().position(|c| c.group.id == gid) {
@@ -1127,17 +1127,17 @@ impl PackedState {
 			}
 		};
 		match b {
-			Builtin::Undo => !gesture && !self.locked && self.restore(-1),
-			Builtin::Redo => !gesture && !self.locked && self.restore(1),
+			Builtin::Undo => !gesture && !self.held() && self.restore(-1),
+			Builtin::Redo => !gesture && !self.held() && self.restore(1),
 			Builtin::Close => match self.live(self.focused) {
-				Some(g) if !gesture && (!self.locked || self.grid.floats.iter().any(|f| f.group.id == g)) => {
+				Some(g) if !gesture && !self.held() => {
 					self.close_tile(g);
 					true
 				}
 				_ => false,
 			},
 			Builtin::Float => match self.live(self.focused) {
-				Some(g) if !gesture && !self.locked => {
+				Some(g) if !gesture && !self.held() => {
 					self.toggle_float(g);
 					true
 				}
@@ -1260,7 +1260,6 @@ impl PackedState {
 					maximized: false,
 					floating: false,
 					locked: false,
-					float_toggle: false,
 					tabs: Vec::new(),
 					grips: Vec::new(),
 				});
@@ -1273,14 +1272,9 @@ impl PackedState {
 				tab_drop,
 				maximized: maximized == Some(gid),
 				floating: false,
-				locked: self.locked,
-				float_toggle: !self.locked,
+				locked: self.held(),
 				tabs: self.strip(&cell.group, titles),
-				grips: if self.locked {
-					Vec::new()
-				} else {
-					self.grips((left, top, right, bottom), view, g.free_left(idx), maximized == Some(gid))
-				},
+				grips: self.grips((left, top, right, bottom), view, g.free_left(idx), maximized == Some(gid)),
 			});
 		}
 		let (sw, sh) = self.step_px;
@@ -1307,7 +1301,6 @@ impl PackedState {
 				maximized: maximized == Some(gid),
 				floating: true,
 				locked: false,
-				float_toggle: !self.locked,
 				tabs: self.strip(&f.group, titles),
 				grips,
 			});
@@ -1344,6 +1337,9 @@ impl PackedState {
 	/// the bottom one of a rect reaching that band at its bottom a [`Grip::Fold`], which the stylesheet
 	/// places from `--tl-wall`/`--tl-fold`, the view's edge right of the rect's left/below its top.
 	fn grips(&self, (left, top, right, bottom): (f64, f64, f64, f64), (view_right, view_bottom): (f64, f64), free_left: bool, maximized: bool) -> Vec<(Grip, String)> {
+		if self.held() {
+			return Vec::new();
+		}
 		let grip = self.title_h() / 8.0; // the stylesheet's edge-grip thickness
 		// A host's grip is guessed at most twice ours: its root font may be larger.
 		let walled = self.framed && !maximized && left < view_right && right > view_right - 2.0 * grip;
@@ -1562,10 +1558,8 @@ pub struct Frame {
 	pub maximized: bool,
 	/// Above the grid (see [`PackedState::toggle_float`]): rendered in the floats layer, its body see-through.
 	pub floating: bool,
-	/// A tile of a locked dock (see [`PackedState::set_locked`]): no close, `+`, grips, nor a tab's close.
+	/// The dock is held (see [`PackedState::set_locked`]): no close, float, dock or `+`, no grips, nor a tab's close.
 	pub locked: bool,
-	/// Its float/dock button shows: nothing lifts out of a locked grid or docks into it.
-	pub float_toggle: bool,
 	pub tabs: Vec<Tab>,
 	/// The grips to render, in paint order (none on a shadow), each with its inline style.
 	pub grips: Vec<(Grip, String)>,

@@ -247,7 +247,7 @@ pub fn run(seed: u64, size: usize, verbose: bool, observe: &mut dyn FnMut(Option
 		if let Err(what) = actions::apply(&action, &mut world, &mut |w| observe(Some(&action), w)) {
 			return Err(Failure { step, what });
 		}
-		if world.locked && !action.kept(&before, world.state.grid()) {
+		if world.locked && before.floats.is_empty() && !action.kept(&before, world.state.grid()) {
 			return Err(Failure {
 				step,
 				what: format!("a locked dock let the user rearrange it: {before:?} → {:?}", world.state.grid()),

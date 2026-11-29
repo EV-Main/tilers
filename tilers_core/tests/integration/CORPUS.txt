@@ -54,5 +54,6 @@ sim 14458307914909991952 27 3940279394  # docking a float onto a header joins th
 sim 1062 81 3387673292  # a float's resize held across a view change re-clamped its stored rect to the new view
 sim 17765078876937074503 67 3282168397  # floors resolved at the stretched row let the view's height change how many rows a tile spans
 sim 6 108 2030338603  # Esc closing the focused float read as a view-only key changing the layout
-sim 10554199195565463083 21 942145901  # a locked dock's float renders unlocked
+sim 10554199195565463083 21 942145901  # a locked dock with a float open renders held
 sim 106 152 942145901  # a float's resize ending in a locked dock reassigned the tiles' ranks
+sim 272 68 3247222675  # a carry docking a locked dock's last float read as landing in a held dock

@@ -4,12 +4,18 @@
 //! a reducer method. No layout logic lives here — only the reactive cell, the templates, and the
 //! DOM reads the core can't do itself.
 
-use std::collections::HashMap;
+use std::{
+	collections::HashMap,
+	sync::atomic::{AtomicU64, Ordering},
+};
 
 use dioxus::{html::input_data::MouseButton, prelude::*};
 use tilers_core::{Band, CSS, Config, Frame, Group, GroupId, MinSize, PackedState, PanelId};
 
 use crate::{lock::Scope, panel::DockPanel};
+
+/// Names each dock to the lock scopes around it.
+static DOCKS: AtomicU64 = AtomicU64::new(0);
 
 /// Imperative handle over the packed layout, handed to the host via `on_band`: a thin wrapper
 /// over the root-scope `Signal<PackedState>` so the host can script tiles, save/load, and read the
@@ -311,9 +317,27 @@ pub fn PackedArea(
 	});
 
 	let scope = use_hook(try_consume_context::<Scope>);
-	use_effect(move || {
-		let locked = scope.as_ref().is_some_and(Scope::locked);
-		state.write().set_locked(locked);
+	use_effect({
+		let scope = scope.clone();
+		move || {
+			let locked = scope.as_ref().is_some_and(Scope::locked);
+			state.write().set_locked(locked);
+		}
+	});
+	let dock = use_hook(|| DOCKS.fetch_add(1, Ordering::Relaxed));
+	use_effect({
+		let scope = scope.clone();
+		move || {
+			let open = !state.read().grid().floats.is_empty();
+			if let Some(s) = &scope {
+				s.floats(dock, open);
+			}
+		}
+	});
+	use_drop(move || {
+		if let Some(s) = &scope {
+			s.floats(dock, false);
+		}
 	});
 
 	// Undo history: snapshot a settled layout after each structural edit. `wants_undo_snapshot` is
@@ -426,16 +450,12 @@ pub fn PackedArea(
 									if let Some(on_add) = on_add {
 										button { class: "tl-action", title: "Add a tab", onclick: move |_| on_add.call(gid), "+" }
 									}
-								}
-								if frame.float_toggle {
 									button {
 										class: "tl-action",
 										title: if frame.floating { "Dock" } else { "Float" },
 										onclick: move |_| state.write().toggle_float(gid),
 										if frame.floating { "⊟" } else { "⧉" }
 									}
-								}
-								if !frame.locked {
 									button { class: "tl-action", title: "Close", onclick: move |_| state.write().close_tile(gid), "✕" }
 								}
 							}

@@ -5,12 +5,21 @@
 //! style, so a panel's node survives layout restructuring while still tracking its tile. Every
 //! `on:*` reads one DOM primitive and forwards it to the identical core reducer method.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+	collections::HashMap,
+	sync::{
+		Arc,
+		atomic::{AtomicU64, Ordering},
+	},
+};
 
 use leptos::prelude::*;
 use tilers_core::{Band, CSS, Config, Group, GroupId, MinSize, PackedState, PanelId, model::serial::LoadError};
 
 use crate::{lock::Scope, panel::DockPanel};
+
+/// Names each dock to the lock scopes around it.
+static DOCKS: AtomicU64 = AtomicU64::new(0);
 
 /// Imperative handle over the packed layout, handed to the host via `on_band`: a thin wrapper over
 /// the thread-local `RwSignal<PackedState>` so the host can script tiles, save/load, and read the
@@ -226,10 +235,21 @@ pub fn PackedArea(
 	});
 
 	let scope = use_context::<Scope>();
-	Effect::new(move |_| {
-		let locked = scope.as_ref().is_some_and(Scope::locked);
-		state.update(|s| s.set_locked(locked));
+	Effect::new({
+		let scope = scope.clone();
+		move |_| {
+			let locked = scope.as_ref().is_some_and(Scope::locked);
+			state.update(|s| s.set_locked(locked));
+		}
 	});
+	if let Some(scope) = scope {
+		let dock = DOCKS.fetch_add(1, Ordering::Relaxed);
+		Effect::new({
+			let scope = scope.clone();
+			move |_| scope.floats(dock, state.with(|s| !s.grid().floats.is_empty()))
+		});
+		on_cleanup(move || scope.floats(dock, false));
+	}
 
 	// Undo history: snapshot a settled layout after each structural edit. The `wants_undo_snapshot`
 	// read subscribes this effect; the guarded update doesn't re-fire it into a loop.
@@ -602,7 +622,7 @@ fn render_frame(frame: tilers_core::Frame, state: RwSignal<PackedState, LocalSto
 		.flatten()
 		.collect::<Vec<_>>()
 		.join(" ");
-	let (floating, locked, float_toggle) = (frame.floating, frame.locked, frame.float_toggle);
+	let (floating, locked) = (frame.floating, frame.locked);
 	let tabs = frame
 		.tabs
 		.into_iter()
@@ -691,7 +711,7 @@ fn render_frame(frame: tilers_core::Frame, state: RwSignal<PackedState, LocalSto
 									</button>
 								}
 							})}
-						{float_toggle
+						{(!locked)
 							.then(|| {
 								view! {
 									<button
@@ -701,11 +721,6 @@ fn render_frame(frame: tilers_core::Frame, state: RwSignal<PackedState, LocalSto
 									>
 										{if floating { "⊟" } else { "⧉" }}
 									</button>
-								}
-							})}
-						{(!locked)
-							.then(|| {
-								view! {
 									<button
 										class="tl-action"
 										title="Close"
