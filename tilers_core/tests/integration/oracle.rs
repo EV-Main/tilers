@@ -207,11 +207,18 @@ pub fn check_in_flight(world: &World) -> Result<(), String> {
 		}
 	}
 
-	if let Some(f) = frames.iter().find(|f| f.locked != (world.locked && !f.shadow)) {
-		return Err(format!("{:?} renders locked: {}, in a dock locked: {}", f.gid, f.locked, world.locked));
+	// The lock holds the tiles; floats stay the user's, but nothing lifts out of the grid or docks into it.
+	if let Some(f) = frames
+		.iter()
+		.find(|f| f.locked != (world.locked && !f.shadow && !f.floating) || f.float_toggle != (!world.locked && !f.shadow))
+	{
+		return Err(format!(
+			"{:?} renders locked: {}, float_toggle: {}, in a dock locked: {}",
+			f.gid, f.locked, f.float_toggle, world.locked
+		));
 	}
-	if world.locked && (state.ghost(&titles).is_some() || state.resizing().is_some() || frames.iter().any(|f| !f.grips.is_empty())) {
-		return Err("a locked dock let a gesture start, or offers a grip".to_string());
+	if world.locked && (state.ghost(&titles).is_some() || frames.iter().any(|f| !f.floating && !f.grips.is_empty())) {
+		return Err("a locked dock let a tile gesture start, or offers a tile grip".to_string());
 	}
 
 	// The ghost exists exactly while the drag is armed, so it is the public witness of arming; an

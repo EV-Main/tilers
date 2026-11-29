@@ -1,5 +1,5 @@
 //! A locked dock holds its user: no tile moves, resizes, tears, closes, floats, docks or lands from a carry,
-//! and undo waits. Maximizing and opening tabs stay open, and the host keeps every power.
+//! and undo waits. Maximizing and opening tabs stay open, floats stay the user's, and the host keeps every power.
 
 use std::collections::HashMap;
 
@@ -58,8 +58,8 @@ fn rearrange(s: &mut PackedState, a: GroupId, b: GroupId, d: GroupId) {
 	drag(s, (100.0, 600.0));
 	s.press_tile(b, (1200.0, 8.0), (400.0, 8.0));
 	drag(s, (100.0, 16.0)); // a's header
-	s.press_tile(d, (800.0, 450.0), (40.0, 8.0));
-	drag(s, (200.0, 200.0));
+	s.press_tab(id("d"), d, (800.0, 450.0), (20.0, 8.0));
+	drag(s, (100.0, 600.0));
 	s.press_tab(id("a"), a, (20.0, 8.0), (20.0, 8.0));
 	drag(s, (1200.0, 600.0));
 	for panel in ["a", "new"] {
@@ -67,18 +67,18 @@ fn rearrange(s: &mut PackedState, a: GroupId, b: GroupId, d: GroupId) {
 		assert!(!s.carrying(), "a drop stays the content's");
 		drag(s, (1200.0, 600.0));
 	}
-	for (gid, at) in [(a, (800.0, 100.0)), (d, (900.0, 480.0))] {
-		s.resize_start(gid, Grip::Right, at.0, at.1);
-		s.resize_move((at.0 - 200.0, at.1));
-		assert!(s.resizing().is_none(), "no grip takes hold");
-		s.resize_end();
-	}
+	s.resize_start(a, Grip::Right, 800.0, 100.0);
+	s.resize_move((600.0, 100.0));
+	assert!(s.resizing().is_none(), "no grip takes hold");
+	s.resize_end();
 	for key in ["Backspace", "z"] {
-		for gid in [a, b, d] {
+		for gid in [a, b] {
 			s.focus(gid);
 			keys(s, key);
 		}
 	}
+	s.focus(d);
+	keys(s, "z"); // docking lands in the grid
 	keys(s, "u");
 }
 
@@ -92,22 +92,40 @@ fn a_locked_dock_is_where_it_was() {
 	s.set_locked(true);
 	rearrange(&mut s, a, b, d);
 	assert_eq!(s.grid(), &before);
-	assert!(s.frames(&HashMap::new()).iter().all(|f| f.locked && f.grips.is_empty()), "what a binding hides");
+	let frames = s.frames(&HashMap::new());
+	assert!(frames.iter().all(|f| !f.float_toggle), "what a binding hides");
+	assert!(frames.iter().filter(|f| !f.floating).all(|f| f.locked && f.grips.is_empty()), "what a binding hides");
+}
+
+#[test]
+fn a_locked_docks_floats_stay_the_users() {
+	let (mut s, _, _, d) = seeded();
+	s.set_locked(true);
+	let at = |s: &PackedState| s.grid().floats.iter().find(|f| f.group.id == d).map(|f| (f.x, f.y, f.w));
+	let was = at(&s).expect("d floats");
+	s.press_tile(d, (800.0, 450.0), (40.0, 8.0));
+	s.drag_move((900.0, 450.0));
+	s.drag_release();
+	s.resize_start(d, Grip::Right, 900.0, 480.0);
+	s.resize_move((1100.0, 480.0));
+	s.resize_end();
+	let now = at(&s).expect("d floats");
+	assert!(now.0 != was.0 && now.2 != was.2, "it moves and resizes: {was:?} → {now:?}");
+	s.focus(d);
+	keys(&mut s, "Backspace");
+	assert!(s.grid().floats.is_empty(), "it closes");
 }
 
 #[test]
 fn locking_drops_the_drag_in_flight() {
-	let (mut s, _, b, d) = seeded();
+	let (mut s, _, b, _) = seeded();
 	let before = s.grid().clone();
-	for (gid, at) in [(b, (1200.0, 8.0)), (d, (800.0, 450.0))] {
-		s.press_tile(gid, at, (40.0, 8.0));
-		s.drag_move((at.0 - 100.0, at.1 + 100.0));
-		s.drag_move((300.0, 500.0));
-		s.set_locked(true);
-		s.drag_release();
-		assert_eq!(s.grid(), &before);
-		s.set_locked(false);
-	}
+	s.press_tile(b, (1200.0, 8.0), (40.0, 8.0));
+	s.drag_move((1100.0, 108.0));
+	s.drag_move((300.0, 500.0));
+	s.set_locked(true);
+	s.drag_release();
+	assert_eq!(s.grid(), &before);
 }
 
 #[test]

@@ -127,7 +127,8 @@ in a microtask after the keydown, so it may `notify` synchronously. Precedence i
   Docking is the one `drop`, from where it shows. Its stacking order is overlay state (`stack`), not layout.
 - A dock's lock gates the user, never the host: no gesture, key or header button changes which tiles
   exist, or where or how large they are — no move, resize, tear, close, float/dock, `+`, undo/redo or carry
-  landing; maximizing and opening a tab stay open, and every `PackedApi` call still acts.
+  landing; maximizing and opening a tab stay open, and every `PackedApi` call still acts. Floats are outside it:
+  they move, resize and close as in an unlocked dock, but none docks and no tile lifts out.
 - `focused`/`maximized` are overlay state beside the grid, never cells; they are filtered
   through `live()` so a stale id is inert. `drag`/`resize` address cells, so anything that
   replaces them (`reset`, and hence the band latch, and `load`) must clear them too.

@@ -128,16 +128,12 @@ pub enum Action {
 
 impl Action {
 	/// Whether this, done to a locked dock showing `before`, left what the lock holds: which tiles exist, and
-	/// where and how large they are. The host's actions are free, and a tab may open.
+	/// where and how large they are. The host's actions and floats are free, and a tab may open.
 	pub fn kept(&self, before: &PackedGrid, after: &PackedGrid) -> bool {
 		let shape = |g: &PackedGrid| {
-			let mut g = g.clone();
-			g.cells
-				.iter_mut()
-				.map(|c| &mut c.group)
-				.chain(g.floats.iter_mut().map(|f| &mut f.group))
-				.for_each(|g| g.active = 0);
-			g
+			let mut cells = g.cells.clone();
+			cells.iter_mut().for_each(|c| c.group.active = 0);
+			cells
 		};
 		match self {
 			// locking ends a resize in flight, which settles

@@ -426,12 +426,16 @@ pub fn PackedArea(
 									if let Some(on_add) = on_add {
 										button { class: "tl-action", title: "Add a tab", onclick: move |_| on_add.call(gid), "+" }
 									}
+								}
+								if frame.float_toggle {
 									button {
 										class: "tl-action",
 										title: if frame.floating { "Dock" } else { "Float" },
 										onclick: move |_| state.write().toggle_float(gid),
 										if frame.floating { "⊟" } else { "⧉" }
 									}
+								}
+								if !frame.locked {
 									button { class: "tl-action", title: "Close", onclick: move |_| state.write().close_tile(gid), "✕" }
 								}
 							}

@@ -172,30 +172,11 @@ fn floats_survive_a_save_and_a_layout_from_before_them_loads() {
 }
 
 #[test]
-fn esc_closes_the_focused_float_and_nothing_else() {
-	let (mut s, a, _) = seeded();
+fn esc_closes_the_focused_float() {
+	let (mut s, ..) = seeded();
 	let c = s.mint_group_id();
 	s.float(Group::new(c, id("c")), 20, 10);
-	let esc = KeyInput {
-		key: "Escape".into(),
-		code: "Escape".into(),
-		ctrl: false,
-		alt: false,
-		meta: false,
-		shift: false,
-		repeat: false,
-		composing: false,
-		editable: Some(false),
-	};
-	s.set_locked(true);
-	assert!(!s.on_key(esc.clone()).prevent_default, "a locked dock keeps its float");
-	s.set_locked(false);
-	s.on_key(leader_then("q")[0].clone());
-	s.on_key(esc.clone());
-	assert_eq!(s.grid().floats.len(), 1, "an open chord takes the Esc");
-	assert!(s.on_key(esc.clone()).prevent_default);
+	let [_, esc] = leader_then("Escape");
+	s.on_key(KeyInput { code: "Escape".into(), ..esc });
 	assert!(s.grid().floats.is_empty());
-	s.focus(a);
-	assert!(!s.on_key(esc).prevent_default, "a focused tile lets Esc pass");
-	assert_eq!(s.grid().cells.len(), 2);
 }

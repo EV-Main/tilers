@@ -602,7 +602,7 @@ fn render_frame(frame: tilers_core::Frame, state: RwSignal<PackedState, LocalSto
 		.flatten()
 		.collect::<Vec<_>>()
 		.join(" ");
-	let (floating, locked) = (frame.floating, frame.locked);
+	let (floating, locked, float_toggle) = (frame.floating, frame.locked, frame.float_toggle);
 	let tabs = frame
 		.tabs
 		.into_iter()
@@ -691,7 +691,7 @@ fn render_frame(frame: tilers_core::Frame, state: RwSignal<PackedState, LocalSto
 									</button>
 								}
 							})}
-						{(!locked)
+						{float_toggle
 							.then(|| {
 								view! {
 									<button
@@ -701,6 +701,11 @@ fn render_frame(frame: tilers_core::Frame, state: RwSignal<PackedState, LocalSto
 									>
 										{if floating { "⊟" } else { "⧉" }}
 									</button>
+								}
+							})}
+						{(!locked)
+							.then(|| {
+								view! {
 									<button
 										class="tl-action"
 										title="Close"

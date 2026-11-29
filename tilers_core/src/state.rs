@@ -382,8 +382,12 @@ impl PackedState {
 	pub fn set_locked(&mut self, locked: bool) {
 		self.locked = locked;
 		if locked {
-			self.drag_cancel();
-			self.resize_end();
+			if self.drag.as_ref().is_some_and(|d| d.float_at.is_none()) {
+				self.drag_cancel();
+			}
+			if self.resize.as_ref().is_some_and(|r| self.grid.cells.iter().any(|c| c.group.id == r.gid)) {
+				self.resize_end();
+			}
 		}
 	}
 
@@ -620,7 +624,8 @@ impl PackedState {
 			return; // one gesture at a time: a drag would drop the cells the resize addresses
 		}
 		self.focus(gid);
-		if self.locked {
+		let floating = self.grid.floats.iter().any(|f| f.group.id == gid);
+		if self.locked && !floating {
 			return; // a locked tile stays where it is
 		}
 		let (w, h, float_at) = match self.grid.floats.iter().find(|f| f.group.id == gid) {
@@ -753,8 +758,8 @@ impl PackedState {
 	/// a no-op without a DOM).
 	pub fn drag_move(&mut self, cursor: (f64, f64)) {
 		let Some(mut d) = self.drag.clone() else { return };
-		if self.locked {
-			return; // it never arms, so its release is a click
+		if self.locked && d.float_at.is_none() {
+			return; // it would land in the grid: it never arms, so its release is a click
 		}
 		d.cursor = cursor;
 		if !d.armed {
@@ -944,8 +949,8 @@ impl PackedState {
 
 	/// Begin a resize of tile or float `gid` from `grip` at the pointer `(px, py)`.
 	pub fn resize_start(&mut self, gid: GroupId, grip: Grip, px: f64, py: f64) {
-		if self.drag.is_some() || self.locked {
-			return; // one gesture at a time, none in a locked dock
+		if self.drag.is_some() || (self.locked && self.grid.cells.iter().any(|c| c.group.id == gid)) {
+			return; // one gesture at a time, none on a locked tile
 		}
 		self.resize_end(); // a second pointer on another grip: the first gesture ends where it is
 		let free_left = match self.grid.cells.iter().position(|c| c.group.id == gid) {
@@ -974,11 +979,11 @@ impl PackedState {
 	}
 
 	pub fn resize_end(&mut self) {
-		if self.resize.take().is_none() {
-			return;
-		}
+		let Some(r) = self.resize.take() else { return };
 		self.grid.state = GridState::Settled;
-		self.grid.reassign_ranks();
+		if r.press.cells.iter().any(|c| c.group.id == r.gid) {
+			self.grid.reassign_ranks(); // a float's gesture never reaches the grid
+		}
 		self.refloor(); // the gesture held the stretch its floors resolved at; the layout it leaves may stretch otherwise
 	}
 
@@ -1065,7 +1070,6 @@ impl PackedState {
 		let float = self.live(self.focused).filter(|g| self.grid.floats.iter().any(|f| f.group.id == *g));
 		if let Some(g) = float
 			&& esc && !was_open
-			&& !self.locked
 			&& self.drag.is_none()
 			&& self.resize.is_none()
 		{
@@ -1126,7 +1130,7 @@ impl PackedState {
 			Builtin::Undo => !gesture && !self.locked && self.restore(-1),
 			Builtin::Redo => !gesture && !self.locked && self.restore(1),
 			Builtin::Close => match self.live(self.focused) {
-				Some(g) if !gesture && !self.locked => {
+				Some(g) if !gesture && (!self.locked || self.grid.floats.iter().any(|f| f.group.id == g)) => {
 					self.close_tile(g);
 					true
 				}
@@ -1256,6 +1260,7 @@ impl PackedState {
 					maximized: false,
 					floating: false,
 					locked: false,
+					float_toggle: false,
 					tabs: Vec::new(),
 					grips: Vec::new(),
 				});
@@ -1269,8 +1274,13 @@ impl PackedState {
 				maximized: maximized == Some(gid),
 				floating: false,
 				locked: self.locked,
+				float_toggle: !self.locked,
 				tabs: self.strip(&cell.group, titles),
-				grips: self.grips((left, top, right, bottom), view, g.free_left(idx), maximized == Some(gid)),
+				grips: if self.locked {
+					Vec::new()
+				} else {
+					self.grips((left, top, right, bottom), view, g.free_left(idx), maximized == Some(gid))
+				},
 			});
 		}
 		let (sw, sh) = self.step_px;
@@ -1296,7 +1306,8 @@ impl PackedState {
 				tab_drop: false,
 				maximized: maximized == Some(gid),
 				floating: true,
-				locked: self.locked,
+				locked: false,
+				float_toggle: !self.locked,
 				tabs: self.strip(&f.group, titles),
 				grips,
 			});
@@ -1333,9 +1344,6 @@ impl PackedState {
 	/// the bottom one of a rect reaching that band at its bottom a [`Grip::Fold`], which the stylesheet
 	/// places from `--tl-wall`/`--tl-fold`, the view's edge right of the rect's left/below its top.
 	fn grips(&self, (left, top, right, bottom): (f64, f64, f64, f64), (view_right, view_bottom): (f64, f64), free_left: bool, maximized: bool) -> Vec<(Grip, String)> {
-		if self.locked {
-			return Vec::new();
-		}
 		let grip = self.title_h() / 8.0; // the stylesheet's edge-grip thickness
 		// A host's grip is guessed at most twice ours: its root font may be larger.
 		let walled = self.framed && !maximized && left < view_right && right > view_right - 2.0 * grip;
@@ -1554,8 +1562,10 @@ pub struct Frame {
 	pub maximized: bool,
 	/// Above the grid (see [`PackedState::toggle_float`]): rendered in the floats layer, its body see-through.
 	pub floating: bool,
-	/// The dock is locked (see [`PackedState::set_locked`]): no close, float, dock or `+`, no grips, nor a tab's close.
+	/// A tile of a locked dock (see [`PackedState::set_locked`]): no close, `+`, grips, nor a tab's close.
 	pub locked: bool,
+	/// Its float/dock button shows: nothing lifts out of a locked grid or docks into it.
+	pub float_toggle: bool,
 	pub tabs: Vec<Tab>,
 	/// The grips to render, in paint order (none on a shadow), each with its inline style.
 	pub grips: Vec<(Grip, String)>,
