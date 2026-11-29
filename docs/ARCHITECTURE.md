@@ -152,7 +152,7 @@ in a microtask after the keydown, so it may `notify` synchronously. Precedence i
 - A cached layout that is corrupt, from a future schema, or empty is a **miss** that says
   so on the console — never a silent wipe.
 - The framework's global key footprint is exactly `Keymap::root` (the leader being a root scope) ∪
-  {Esc while the help, an inspect popup or a chord is open}. Everything else waits behind the leader.
+  {Esc while the help, an inspect popup or a chord is open, or a float is focused}. Everything else waits behind the leader.
 - One dock answers a keydown: the one a pointer last pressed in, claimed in the capture phase so of
   nested docks the innermost wins; before any press (or once that dock is gone), every dock not
   nested in another. Its maximize key alone reaches past it: to the tile under the pointer, of nested

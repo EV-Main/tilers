@@ -886,7 +886,17 @@ fn key(inputs: &[KeyInput], aim: Aim, world: &mut World) -> Result<(), String> {
 		return Err(format!("{inputs:?} never reached Help"));
 	}
 	match aim {
-		Aim::Escape | Aim::Builtin(Builtin::Maximize | Builtin::Help | Builtin::Inspect | Builtin::Cache | Builtin::Publish) =>
+		Aim::Escape => {
+			let after = world.state.grid();
+			if after != &before {
+				let closed_one = after.cells == before.cells && after.floats.len() + 1 == before.floats.len() && after.floats.iter().all(|f| before.floats.contains(f));
+				if !closed_one {
+					return Err(format!("Escape did more than close one float: {:?} vs {:?}", after, before));
+				}
+				world.structural_edit();
+			}
+		}
+		Aim::Builtin(Builtin::Maximize | Builtin::Help | Builtin::Inspect | Builtin::Cache | Builtin::Publish) =>
 			if world.state.grid() != &before {
 				return Err(format!("{aim:?} is view-only but changed the layout: {:?} vs {:?}", world.state.grid().cells, before.cells));
 			},

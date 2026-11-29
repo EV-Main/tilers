@@ -1040,7 +1040,8 @@ impl PackedState {
 
 	// ------- keyboard -------
 
-	/// One keydown. Esc is hard-wired: it closes the help, the inspect popups and a pending chord.
+	/// One keydown. Esc is hard-wired: it closes the help, the inspect popups and a pending chord, and
+	/// failing those, the focused float.
 	pub fn on_key(&mut self, k: KeyInput) -> KeyOutcome {
 		if !self.owns_keys() {
 			let open = self.keys.hint().is_some();
@@ -1050,11 +1051,8 @@ impl PackedState {
 				changed: open,
 			};
 		}
-		if k.normalized().as_deref() == Some("Escape")
-			&& !k.editable.expect("a host listens on a browser window, whose keydowns know their target")
-			&& !k.composing
-			&& (self.help || !self.popups.is_empty())
-		{
+		let esc = k.normalized().as_deref() == Some("Escape") && !k.editable.expect("a host listens on a browser window, whose keydowns know their target") && !k.composing;
+		if esc && (self.help || !self.popups.is_empty()) {
 			self.help = false;
 			self.popups.clear();
 			self.keys.cancel();
@@ -1064,6 +1062,19 @@ impl PackedState {
 			};
 		}
 		let was_open = self.keys.hint().is_some();
+		let float = self.live(self.focused).filter(|g| self.grid.floats.iter().any(|f| f.group.id == *g));
+		if let Some(g) = float
+			&& esc && !was_open
+			&& !self.locked
+			&& self.drag.is_none()
+			&& self.resize.is_none()
+		{
+			self.close_tile(g);
+			return KeyOutcome {
+				prevent_default: true,
+				changed: true,
+			};
+		}
 		match self.keys.key(&k) {
 			Step::Opened => {
 				self.notice = None; // the hint takes its corner
