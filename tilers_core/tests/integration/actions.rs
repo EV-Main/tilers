@@ -891,7 +891,7 @@ fn key(inputs: &[KeyInput], aim: Aim, world: &mut World) -> Result<(), String> {
 			if after != &before {
 				let closed_one = after.cells == before.cells && after.floats.len() + 1 == before.floats.len() && after.floats.iter().all(|f| before.floats.contains(f));
 				if !closed_one {
-					return Err(format!("Escape did more than close one float: {:?} vs {:?}", after, before));
+					return Err(format!("Escape did more than close one float: {after:?} vs {before:?}"));
 				}
 				world.structural_edit();
 			}
