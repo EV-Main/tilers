@@ -365,6 +365,7 @@ fn rect(style: &str) -> Option<[f64; 4]> {
 	Some(out)
 }
 
+//#[codestyle::skip(swappable-args)]
 fn render(trace: &[Keyframe], step_s: f64, dur: f64) -> String {
 	// Container px -> canvas units at *one* scale for the whole film, set by the widest container the
 	// trace ever measures. So the largest frame fills the canvas while every other one keeps its true

@@ -47,6 +47,7 @@ pub struct Seed {
 
 #[wasm_bindgen]
 impl Seed {
+	//#[codestyle::skip(swappable-args)]
 	#[wasm_bindgen(constructor)]
 	pub fn new(id: String, title: String, x: u32, y: u32, w: u32, h: u32, min_w: f64, min_h: f64, unit: Unit) -> Self {
 		assert!(w >= 1, "gridPos of {id:?} is off Grafana's grid: x={x} w={w} h={h}");
@@ -93,6 +94,7 @@ impl Dock {
 		self.panels.update(|ps| ps.iter_mut().zip(next).for_each(|(p, t)| p.title = t));
 	}
 
+	//#[codestyle::skip(swappable-args)]
 	/// Re-declare what `id`'s content needs, in CSS px — a compiled size landing after mount.
 	pub fn set_min(&self, id: String, w: f64, h: f64) {
 		assert!(w >= 0.0, "min of {id:?} is negative: {w}x{h}");

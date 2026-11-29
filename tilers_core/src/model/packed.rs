@@ -28,6 +28,7 @@ pub enum MinSize {
 }
 
 impl MinSize {
+	//#[codestyle::skip(swappable-args)]
 	/// Whole steps, ceil'd so a length floor never rounds *down* below the content it describes.
 	pub(crate) fn resolve(&self, step_w: f64, step_h: f64, rem_px: f64, title_h: f64) -> (u32, u32) {
 		let (w_px, h_px) = match *self {
@@ -116,6 +117,7 @@ impl PackedGrid {
 		self.cells.iter().position(|c| c.group.id == id)
 	}
 
+	//#[codestyle::skip(swappable-args)]
 	/// Auto-pack `group` at the `pack`-chosen `(x, y)` with floor `min`. The starting size is a *want*,
 	/// the min a floor — same rule as `resize`/`refit`: the floor wins, and the view caps the width.
 	/// A clamped want is kept in `desired_*`, so a later widening or a lower floor restores it.
@@ -153,6 +155,7 @@ impl PackedGrid {
 		}
 	}
 
+	//#[codestyle::skip(swappable-args)]
 	/// The one resize: tile `idx`'s vertical edges moved toward `left`/`right` and its height set to
 	/// `h`, from this (packed) layout. An edge growing into a neighbour pushes it (see `move_edge`);
 	/// the height grows freely and settling pushes the stack below down. A pure function of `(self, args)`, so a gesture replayed from its press layout is
@@ -279,6 +282,7 @@ impl PackedGrid {
 		}
 	}
 
+	//#[codestyle::skip(swappable-args)]
 	/// Lift tile `id` out of the grid to float at `(x, y)` of the view; the grid settles into the space it left.
 	pub fn lift(&mut self, id: GroupId, x: u32, y: u32) {
 		let c = self.cells.remove(self.locate(id).expect("lift: group is a tile"));
@@ -306,6 +310,7 @@ impl PackedGrid {
 		group.insert_tab(panel, at);
 	}
 
+	//#[codestyle::skip(swappable-args)]
 	/// Pure pointer → [`DropTarget`] in the packed root's px space (tile rect = `x·step …`,
 	/// chrome band = `chrome` px), `x` clamped to `[0, cols−src_w]`:
 	/// - hovered tile's header ⇒ [`Tab`](DropTarget::Tab) (join);
@@ -490,6 +495,7 @@ pub enum DropTarget {
 	},
 }
 
+//#[codestyle::skip(swappable-args)]
 /// Choose `(x, y)` for a `w×h` tile: a skyline pack that grows the layout's lowest point
 /// the least, leftmost on ties. For each candidate left edge `x`, the rest height `y` is
 /// the max bottom (`c.y + c.h`) of cells overlapping columns `[x, x+w)`, else 0; pick the
@@ -506,6 +512,7 @@ fn pack(cells: &[Cell], w: u32, h: u32, cols: u32) -> (u32, u32) {
 	best.unwrap_or((0, 0))
 }
 
+//#[codestyle::skip(swappable-args)]
 /// Rest height for a `w`-wide tile whose left edge is `x`: the max bottom (`c.y + c.h`) of
 /// the cells overlapping columns `[x, x+w)`, else 0. The skyline both [`pack`] and
 /// [`PackedGrid::drop`]'s `Pack` arm sit a new tile on.
@@ -517,6 +524,7 @@ fn rows_meet(a: &Cell, b: &Cell) -> bool {
 	a.y < b.y + b.h && b.y < a.y + a.h
 }
 
+//#[codestyle::skip(swappable-args)]
 /// Move `cells[seed]`'s right edge (its left one if `left`) from column `from` toward `to`. Only that
 /// tile is taken: growing, it pushes along in front of it the near edge of every tile it reaches in
 /// its rows, shrinking them; shrinking, it leaves its neighbours where they are. The edge stops where

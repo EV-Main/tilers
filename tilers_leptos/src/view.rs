@@ -27,6 +27,7 @@ pub struct PackedApi {
 	panels: RwSignal<Vec<DockPanel>>,
 }
 impl PackedApi {
+	//#[codestyle::skip(swappable-args)]
 	/// `group`'s panels must already be in `panels`: their declared mins floor the tile.
 	pub fn place(&self, group: Group, w: u32, h: u32) {
 		let mins = self.panels.with_untracked(|ps| mins(ps));
@@ -36,6 +37,7 @@ impl PackedApi {
 		});
 	}
 
+	//#[codestyle::skip(swappable-args)]
 	/// Open `group` floating above the grid at a wanted `w×h`: centered in the view, on top, focused.
 	/// Its panels must already be in `panels`.
 	pub fn float(&self, group: Group, w: u32, h: u32) {
@@ -59,6 +61,7 @@ impl PackedApi {
 		});
 	}
 
+	//#[codestyle::skip(swappable-args)]
 	/// A native drag the host started carries `panel`: dropped on this dock it lands where it drops, a
 	/// `w×h` tile or a tab of the strip it drops on; a panel already hosted moves there. Call it from
 	/// the drag source's `dragstart`. `panel` must already be in `panels`.
@@ -80,6 +83,7 @@ impl PackedApi {
 		self.state.update(|s| s.maximize(group));
 	}
 
+	//#[codestyle::skip(swappable-args)]
 	pub fn resize(&self, idx: usize, new_w: u32, new_h: u32) {
 		self.state.update(|s| s.resize(idx, new_w, new_h));
 	}

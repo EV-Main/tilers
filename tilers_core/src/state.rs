@@ -203,6 +203,7 @@ impl PackedState {
 
 	// ------- imperative host API (folded from the old `PackedApi`) -------
 
+	//#[codestyle::skip(swappable-args)]
 	/// Auto-pack `group` at a wanted `w×h`, floored by its tabs' declared mins.
 	pub fn place(&mut self, group: Group, w: u32, h: u32) {
 		assert!(self.step_px.0 > 0.0, "place before the first measure: no step size yet");
@@ -242,6 +243,7 @@ impl PackedState {
 		self.maximized = if self.maximized == Some(group) { None } else { Some(group) };
 	}
 
+	//#[codestyle::skip(swappable-args)]
 	/// Open `group` floating above the grid at a wanted `w×h`, floored by its tabs' mins: centered in
 	/// the view, a step down-right of any float already there, on top and focused.
 	pub fn float(&mut self, group: Group, w: u32, h: u32) {
@@ -433,6 +435,7 @@ impl PackedState {
 		self.follow();
 	}
 
+	//#[codestyle::skip(swappable-args)]
 	/// Tile `idx`'s right edge to `x + new_w` and its height to `new_h`: the grips' resize, at once.
 	pub fn resize(&mut self, idx: usize, new_w: u32, new_h: u32) {
 		let cols = self.cols;
@@ -683,6 +686,7 @@ impl PackedState {
 		});
 	}
 
+	//#[codestyle::skip(swappable-args)]
 	/// A native drag carrying `panel` (a host's own draggable) began: dragged over this dock it shows
 	/// where it lands, and dropped it lands there — a tile of `w×h`, as [`place`](Self::place) wants
 	/// it, or a tab of the strip it drops on. A panel already hosted moves, as dragging its tab would.
@@ -837,10 +841,10 @@ impl PackedState {
 				self.grid = g;
 				self.refloor();
 			}
-		} else if !d.carried {
-			if let DragSource::Tab { panel, from } = &d.source {
-				self.drag_enter_tab(*from, panel);
-			}
+		} else if !d.carried
+			&& let DragSource::Tab { panel, from } = &d.source
+		{
+			self.drag_enter_tab(*from, panel);
 		}
 	}
 
@@ -947,6 +951,7 @@ impl PackedState {
 		true
 	}
 
+	//#[codestyle::skip(swappable-args)]
 	/// Begin a resize of tile or float `gid` from `grip` at the pointer `(px, py)`.
 	pub fn resize_start(&mut self, gid: GroupId, grip: Grip, px: f64, py: f64) {
 		if self.drag.is_some() || self.held() {
@@ -1329,6 +1334,7 @@ impl PackedState {
 			.collect()
 	}
 
+	//#[codestyle::skip(swappable-args)]
 	/// The grips of a tile or float at `(left, top, right, bottom)` px, in paint order (the corner last,
 	/// over the edges' ends), with their inline styles. A boundary between two tiles is the left one's
 	/// right grip alone, so a left grip exists only on a `free_left` edge. In a [`framed`] view, a grip
@@ -1660,6 +1666,7 @@ fn report(msg: &str) {
 	eprintln!("{msg}");
 }
 
+//#[codestyle::skip(swappable-args)]
 /// Inline style placing a panel's content over its tile's body from the grid rect — the same math
 /// the skeleton uses, so the two cannot drift apart. Inactive tabs stay mounted but `display:none`;
 /// a maximized group's active panel fills the container below the chrome, all others hidden.

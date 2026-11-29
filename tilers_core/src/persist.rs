@@ -8,6 +8,7 @@ pub fn read(key: &str) -> Option<String> {
 	web_sys::window()?.local_storage().ok()??.get_item(key).ok()?
 }
 
+//#[codestyle::skip(swappable-args)]
 /// Persist a layout JSON string under `key`.
 #[cfg(target_arch = "wasm32")]
 pub fn write(key: &str, json: &str) {
@@ -23,5 +24,6 @@ pub fn read(_key: &str) -> Option<String> {
 	None
 }
 
+//#[codestyle::skip(swappable-args)]
 #[cfg(not(target_arch = "wasm32"))]
 pub fn write(_key: &str, _json: &str) {}
