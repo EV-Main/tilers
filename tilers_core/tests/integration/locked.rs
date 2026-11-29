@@ -110,7 +110,8 @@ fn a_locked_docks_floats_stay_the_users() {
 	s.resize_move((1100.0, 480.0));
 	s.resize_end();
 	let now = at(&s).expect("d floats");
-	assert!(now.0 != was.0 && now.2 != was.2, "it moves and resizes: {was:?} → {now:?}");
+	assert!(now.0 != was.0, "it moves and resizes: {was:?} → {now:?}");
+	assert!(now.2 != was.2, "it moves and resizes: {was:?} → {now:?}");
 	s.focus(d);
 	keys(&mut s, "Backspace");
 	assert!(s.grid().floats.is_empty(), "it closes");
