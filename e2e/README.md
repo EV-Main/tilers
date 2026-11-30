@@ -16,10 +16,12 @@ before.
 - `autoscroll.spec.mjs` — a drag held past the root's top (over the host chrome) or inside its
   bottom band scrolls it with no further moves, and the drop lands in the scrolled view. Firefox is
   `fixme`: its drag never arms (moves go to the pressed header, not the capture surface).
-- `chrome.spec.mjs` — the header is the framework's: the host's added buttons come before `? + ⧉ ✕`,
+- `chrome.spec.mjs` — the header is the framework's: the host's added buttons come before `+ ⧉ ? ✕`,
   a tab's `×` closes it alone (no drag starts) and the header's `✕` the whole tile, a locked dock
   (insilico's top-bar lock) shows no close, float, `+` or grip and doesn't drag until unlocked, and the maximize key takes the
   hovered tile.
+- `header.spec.mjs` — a tile narrowed by its grip: its tabs give way first, down to their titles' first
+  words, then its buttons fold from the left; the `✕` stays, and the tile stops at its header's least.
 - `float.spec.mjs` — `⧉` lifts a tile into the float layer with every content node kept, the grid
   filling in; a float stays put while the dock scrolls; its header moves it, `⊟` docks it, dragging its
   tab onto a header joins that tile; a host opens one straight into the layer.

@@ -24,4 +24,4 @@ pub use model::{
 };
 pub use state::{ContentSlot, Frame, Ghost, Grip, Notice, PackedState};
 #[cfg(target_arch = "wasm32")]
-pub use state::{framed, tile_at};
+pub use state::{framed, least_widths, tile_at};

@@ -24,8 +24,16 @@ pub const CSS: &str = r#"
 	opacity: 0.3; }
 /* Lit only where a press takes the whole tile, never over a tab or an action. */
 .tl-header:hover:not(:has(.tl-tab:hover, .tl-actions:hover))::before { opacity: 0.6; }
-.tl-actions { flex: 0 0 auto; margin-inline-start: auto; display: flex; align-items: center; gap: 0.125rem; padding: 0 0.25rem; }
-/* A host's buttons come first, then the framework's own. */
+/* Short of room, the tabs give way first, each down to its label's least; then the buttons fold, the
+   leftmost first (row-reverse wraps from the left, and a wrapped line is clipped). The ✕ stays: a tile
+   is floored at its header's least. */
+.tl-actions { flex: 0 1 auto; min-width: 0; margin-inline-start: auto; display: flex; align-items: center; gap: 0.125rem; padding: 0 0.25rem; }
+.tl-fold { flex: 0 1 auto; min-width: 0; height: 100%; display: flex; flex-flow: row-reverse wrap; align-content: flex-start;
+	align-items: center; gap: 0.125rem; overflow: hidden; }
+/* The line's first item, so that even the last button can wrap away whole. */
+.tl-fold::before { content: ""; margin-left: -0.125rem; }
+.tl-fold > *, .tl-host-actions { height: 100%; }
+.tl-host-actions { display: flex; align-items: center; gap: 0.125rem; }
 .tl-action { cursor: pointer; border: 0; background: transparent; color: var(--tl-fg, #ddd);
 	opacity: 0.55; padding: 0 0.3125rem; font: inherit; line-height: 1; }
 .tl-action:hover { opacity: 1; background: var(--tl-tab-bg, #2d2d2d); }
@@ -35,12 +43,16 @@ pub const CSS: &str = r#"
 	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 7.5-2'/%3E%3C/svg%3E") center / contain no-repeat; }
 .tl-lock[aria-pressed="true"]::before {
 	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E"); }
-.tl-tab { display: flex; align-items: center; gap: 0.375rem; padding: 0 0.875rem; font-size: 0.8125rem;
-	white-space: nowrap; cursor: pointer; background: var(--tl-tab-bg, #2d2d2d);
+.tl-tab { display: flex; flex: 0 1000000 auto; min-width: min-content; align-items: center; gap: 0.375rem;
+	padding: 0 0.875rem; font-size: 0.8125rem; white-space: nowrap; cursor: pointer; background: var(--tl-tab-bg, #2d2d2d);
 	border-right: 1px solid var(--tl-tab-border, #1e1e1e); }
 .tl-tab.tl-active { background: var(--tl-tab-active-bg, #1e1e1e);
 	color: var(--tl-tab-active-fg, #fff); }
 .tl-tab:hover { filter: brightness(1.3); }
+/* A title keeps its first word whole and breaks anywhere after it, so that word is its least; one line shows. */
+.tl-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden;
+	white-space: normal; overflow-wrap: anywhere; }
+.tl-title-head { white-space: nowrap; }
 /* A tab's own close: shown on the active tab, and on any tab under the pointer. */
 .tl-tab-close { cursor: pointer; border: 0; background: transparent; color: inherit; font: inherit; line-height: 1;
 	padding: 0 0.125rem; opacity: 0; }

@@ -160,7 +160,7 @@ impl PackedApi {
 ///   [`PackedApi::restored`] says whether it found one; if not, the grid is empty and the host is
 ///   expected to place its tiles (or load its own default) against the now-real step size.
 /// - `on_add`: the header's `+` asks the host to open a tab in that tile; without it there is no `+`.
-///   The rest of a header is the framework's: tabs with their `×`, `?`, float/dock and close; the
+///   The rest of a header is the framework's: tabs with their `×`, float/dock, `?` and close; the
 ///   [`LockScope`](crate::LockScope) it sits in hides what would close, move or add one.
 #[component]
 pub fn PackedArea(
@@ -249,6 +249,27 @@ pub fn PackedArea(
 			move |_| scope.floats(dock, state.with(|s| !s.grid().floats.is_empty()))
 		});
 		on_cleanup(move || scope.floats(dock, false));
+	}
+
+	// What the headers hold; each tile's least width follows it.
+	#[cfg(target_arch = "wasm32")]
+	{
+		let held = Memo::new(move |_| {
+			let titles = panel_titles(panels);
+			state.with(|s| {
+				s.frames(&titles)
+					.into_iter()
+					.map(|f| format!("{} {} {}", f.gid.0, f.locked, f.tabs.into_iter().map(|t| t.title).collect::<Vec<_>>().join("\n")))
+					.collect::<Vec<_>>()
+			})
+		});
+		Effect::new(move |_| {
+			held.track();
+			if let Some(el) = root.get_untracked() {
+				let least = tilers_core::least_widths(&el);
+				state.maybe_update(|s| s.set_headers(least));
+			}
+		});
 	}
 
 	// Undo history: snapshot a settled layout after each structural edit. The `wants_undo_snapshot`
@@ -633,6 +654,8 @@ fn render_frame(frame: tilers_core::Frame, state: RwSignal<PackedState, LocalSto
 			let id = tab.id.clone();
 			let entered = tab.id.clone();
 			let closed = tab.id.clone();
+			let (head, tail) = tab.title.split_at(tab.title.find(' ').unwrap_or(tab.title.len()));
+			let (head, tail) = (head.to_string(), tail.to_string());
 			view! {
 				<div
 					data-panel=tab.id.0.clone()
@@ -654,7 +677,10 @@ fn render_frame(frame: tilers_core::Frame, state: RwSignal<PackedState, LocalSto
 					}
 					on:dragenter=move |_| state.update(|s| s.drag_enter_tab(gid, &entered))
 				>
-					{tab.title}
+					<span class="tl-title">
+						<span class="tl-title-head">{head}</span>
+						{tail}
+					</span>
 					{(!locked)
 						.then(|| {
 							view! {
@@ -698,32 +724,40 @@ fn render_frame(frame: tilers_core::Frame, state: RwSignal<PackedState, LocalSto
 						class="tl-actions"
 						on:pointerdown=move |e: web_sys::PointerEvent| e.stop_propagation()
 					>
-						<button
-							class="tl-action"
-							title="Keybinds"
-							on:click=move |_| state.update(|s| s.open_help(gid))
-						>
-							"?"
-						</button>
-						{on_add
-							.filter(|_| !locked)
-							.map(|add| {
-								view! {
-									<button class="tl-action" title="Add a tab" on:click=move |_| add(gid)>
-										"+"
-									</button>
-								}
-							})}
+						// right to left: the first folds last
+						<div class="tl-fold">
+							<button
+								class="tl-action"
+								title="Keybinds"
+								on:click=move |_| state.update(|s| s.open_help(gid))
+							>
+								"?"
+							</button>
+							{(!locked)
+								.then(|| {
+									view! {
+										<button
+											class="tl-action"
+											title=if floating { "Dock" } else { "Float" }
+											on:click=move |_| state.update(|s| s.toggle_float(gid))
+										>
+											{if floating { "⊟" } else { "⧉" }}
+										</button>
+									}
+								})}
+							{on_add
+								.filter(|_| !locked)
+								.map(|add| {
+									view! {
+										<button class="tl-action" title="Add a tab" on:click=move |_| add(gid)>
+											"+"
+										</button>
+									}
+								})}
+						</div>
 						{(!locked)
 							.then(|| {
 								view! {
-									<button
-										class="tl-action"
-										title=if floating { "Dock" } else { "Float" }
-										on:click=move |_| state.update(|s| s.toggle_float(gid))
-									>
-										{if floating { "⊟" } else { "⧉" }}
-									</button>
 									<button
 										class="tl-action"
 										title="Close"

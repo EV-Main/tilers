@@ -24,7 +24,7 @@ test('a native drag over an inactive tab opens it, and its content takes the dro
 		})
 		slot(3).append(dst)
 	})
-	const gamma = page.locator('.tl-tab', { hasText: /^Gamma$/ })
+	const gamma = page.locator('.tl-tab', { has: page.locator('.tl-title', { hasText: /^Gamma$/ }) })
 	const from = await page.locator('#src').boundingBox()
 	const over = await gamma.boundingBox()
 	await page.mouse.move(from.x + 20, from.y + 20)

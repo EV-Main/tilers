@@ -59,6 +59,8 @@ pub struct PackedState {
 	/// Every panel's declared min, mirrored from the binding's panel list. Host intent, not layout:
 	/// floors are re-derived from it ([`refloor`](Self::refloor)) whenever the step or a tile's tabs change.
 	panels: HashMap<PanelId, MinSize>,
+	/// Each tile's least width in px, as the binding measured its header (`least_widths`): the ✕ stays on screen at it.
+	headers: HashMap<GroupId, f64>,
 	/// Its lock scope's; the user is held only while no float is open ([`held`](Self::held)).
 	locked: bool,
 	band: Band,
@@ -113,6 +115,7 @@ impl PackedState {
 			step_px: (0.0, 0.0),
 			rem_px: REM_PX,
 			panels: HashMap::new(),
+			headers: HashMap::new(),
 			locked: false,
 			band: Band::default(),
 			drag: None,
@@ -181,15 +184,16 @@ impl PackedState {
 		use wasm_bindgen::JsCast;
 		let root = self.root.as_ref().expect("binding sets the root at mount, before any drag");
 		let nodes = root.query_selector_all(&format!("[data-dvg=\"{group}\"] .tl-tab")).expect("numeric-only selector");
-		let mut idx = 0;
+		let (mut idx, mut shift) = (0, 0.0);
 		for i in 0..nodes.length() {
 			let el = nodes.get(i).expect("index below length").dyn_into::<web_sys::Element>().expect("selector matches elements");
+			let r = el.get_bounding_client_rect();
 			// Every `.tl-tab` carries `data-panel`; default "" just classes a (nonexistent) attr-less tab as real.
 			if dragged.iter().any(|p| *p == el.get_attribute("data-panel").unwrap_or_default()) {
+				shift += r.width(); // the preview's own tabs push the rest along; read them where they'd be without it
 				continue;
 			}
-			let r = el.get_bounding_client_rect();
-			if mx > r.x() + r.width() / 2.0 {
+			if mx > r.x() - shift + r.width() / 2.0 {
 				idx += 1;
 			}
 		}
@@ -379,6 +383,16 @@ impl PackedState {
 		self.refloor();
 	}
 
+	/// Replace every tile's least width — the binding hands `least_widths` here whenever a header gives way.
+	pub fn set_headers(&mut self, headers: HashMap<GroupId, f64>) -> bool {
+		let changed = self.headers != headers;
+		if changed {
+			self.headers = headers;
+			self.refloor();
+		}
+		changed
+	}
+
 	/// Whether the dock's lock scope locks it — the binding mirrors the nearest one here on each change.
 	/// As it holds, a drag in flight lands nowhere and a resize ends where it is.
 	pub fn set_locked(&mut self, locked: bool) {
@@ -407,6 +421,13 @@ impl PackedState {
 			.fold((0, 0), |(w, h), (pw, ph)| (w.max(pw), h.max(ph)))
 	}
 
+	/// A rendered tile's floor: its tabs', widened to what its header needs.
+	fn held_open(&self, group: &Group, step: (f64, f64)) -> (u32, u32) {
+		let (w, h) = self.floor(&group.tabs, step);
+		let header = self.headers.get(&group.id).map_or(0, |px| (px / step.0).ceil() as u32);
+		(w.max(header), h)
+	}
+
 	/// Re-derive every cell's floor at the column step it renders at and the least row, then reflow onto
 	/// it, until the stretch the floors resolve at is the one they leave. A no-op before the first measure: there is no step
 	/// to resolve against, and `set_measure` refloors once there is.
@@ -418,8 +439,8 @@ impl PackedState {
 		loop {
 			let step = (self.step().0, self.step_px.1);
 			let base = self.resize.as_ref().map_or(&self.grid, |r| &r.press);
-			let floors: Vec<(u32, u32)> = base.cells.iter().map(|c| self.floor(&c.group.tabs, step)).collect();
-			let float_floors: Vec<(u32, u32)> = base.floats.iter().map(|f| self.floor(&f.group.tabs, self.step_px)).collect();
+			let floors: Vec<(u32, u32)> = base.cells.iter().map(|c| self.held_open(&c.group, step)).collect();
+			let float_floors: Vec<(u32, u32)> = base.floats.iter().map(|f| self.held_open(&f.group, self.step_px)).collect();
 			let base = self.base();
 			for (c, (w, h)) in base.cells.iter_mut().zip(floors) {
 				(c.min_w, c.min_h) = (w, h);
@@ -1635,6 +1656,50 @@ impl Grip {
 pub fn framed(root: &web_sys::Element) -> bool {
 	let win = web_sys::window().expect("a mounted root has a window");
 	!matches!(win.frame_element(), Ok(None)) || root.parent_element().is_some_and(|p| p.closest(".tl-tile").expect("a constant, valid selector").is_some())
+}
+
+/// Each of `root`'s tiles' least width in px: its header with every tab at its label's least, the folding
+/// buttons gone and the ✕ kept. Laid out to read, then put back before anything paints.
+#[cfg(target_arch = "wasm32")]
+pub fn least_widths(root: &web_sys::Element) -> HashMap<GroupId, f64> {
+	use wasm_bindgen::JsCast;
+	let list = root.query_selector_all(".tl-header[data-dvg]").expect("a constant, valid selector");
+	let headers: Vec<(GroupId, web_sys::HtmlElement, web_sys::HtmlElement, web_sys::Element)> = (0..list.length())
+		.map(|i| {
+			list.item(i)
+				.expect("within the list's length")
+				.dyn_into::<web_sys::HtmlElement>()
+				.expect("a header is an HTML element")
+		})
+		.filter(|h| h.closest(".tl-packed").expect("a constant, valid selector").as_ref() == Some(root))
+		.map(|h| {
+			let gid = GroupId(h.get_attribute("data-dvg").expect("selected by it").parse().expect("the binding writes a group id"));
+			let fold = h
+				.query_selector(":scope > .tl-actions > .tl-fold")
+				.expect("a constant, valid selector")
+				.expect("every header folds its buttons");
+			let tile = h.closest(".tl-tile").expect("a constant, valid selector").expect("a header is a tile's");
+			(gid, h, fold.dyn_into().expect("an HTML element"), tile)
+		})
+		.collect();
+	let chrome: Vec<f64> = headers
+		.iter()
+		.map(|(_, h, _, tile)| tile.get_bounding_client_rect().width() - h.get_bounding_client_rect().width())
+		.collect();
+	for (_, h, fold, _) in &headers {
+		h.style().set_property("width", "min-content").expect("a valid declaration");
+		fold.style().set_property("display", "none").expect("a valid declaration");
+	}
+	let least = headers
+		.iter()
+		.zip(chrome)
+		.map(|((gid, h, ..), chrome)| (*gid, h.get_bounding_client_rect().width() + chrome))
+		.collect();
+	for (_, h, fold, _) in &headers {
+		h.style().remove_property("width").expect("a style is writable");
+		fold.style().remove_property("display").expect("a style is writable");
+	}
+	least
 }
 
 /// The tile of the dock listening to `e` that `e`'s target is in; `None` over none of its own, a nested

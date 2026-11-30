@@ -34,7 +34,7 @@ const seeded = async (f) => {
 	await expect(f.locator('.tl-grafana-slot')).toHaveCount(4, { timeout: 30_000 })
 	await expect(tiles(f)).toHaveCount(3)
 }
-const tab = (f, title) => f.locator('.tl-tab', { hasText: new RegExp(`^${title}$`) })
+const tab = (f, title) => f.locator('.tl-tab', { has: f.locator('.tl-title', { hasText: new RegExp(`^${title}$`) }) })
 const overlay = (f, id) => f.locator(`.tl-render-overlay:has(> .tl-grafana-slot[data-panel="panel-${id}"])`)
 /** Keys go to the frame once something inside it has focus. */
 const chord = async (page, f, ...keys) => {
@@ -68,7 +68,7 @@ test('panels sharing a gridPos open as the tabs of one tile, the first active', 
 	await expect(page.locator('.tl-grafana-slot')).toHaveCount(4, { timeout: 30_000 })
 	await expect(page.locator('.tl-tile')).toHaveCount(3)
 	const shared = page.locator('.tl-header', { has: tab(page, 'Beta') })
-	await expect(shared.locator('.tl-tab')).toHaveText(['Beta', 'Gamma'])
+	await expect(shared.locator('.tl-tab .tl-title')).toHaveText(['Beta', 'Gamma'])
 	await expect(overlay(page, 2)).toBeVisible()
 	await expect(overlay(page, 3)).toBeHidden()
 })
@@ -105,7 +105,7 @@ test('a fresh browser opens the published layout', async ({ page, browser }) => 
 	const f = await frame(page, `${DOCK}?_tilers.host`, { onReady: HOST({ xl: layout }) })
 	await expect(f.locator('.tl-grafana-slot')).toHaveCount(4, { timeout: 30_000 })
 	await expect(tiles(f)).toHaveCount(2)
-	await expect(f.locator('.tl-tab')).toHaveText(['Beta', 'Gamma', 'Alpha', 'Delta'])
+	await expect(f.locator('.tl-tab .tl-title')).toHaveText(['Beta', 'Gamma', 'Alpha', 'Delta'])
 })
 
 test('the browser\'s own cache beats the published layout', async ({ page, browser }) => {

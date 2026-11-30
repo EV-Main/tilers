@@ -155,9 +155,11 @@ impl PackedApi {
 ///   again on every band crossing — *after* the framework has resolved that band's seed cache.
 ///   [`PackedApi::restored`] says whether it found one; if not, the grid is empty and the host is
 ///   expected to place its tiles (or load its own default) against the now-real step size.
-/// - A tile's header is the framework's: its tabs (each with its `×`), then `?`, `+`, float/dock and
+/// - A tile's header is the framework's: its tabs (each with its `×`), then `+`, float/dock, `?` and
 ///   close. `actions` adds the host's own buttons before those, per tile; it never replaces or hides
 ///   them — the [`LockScope`](crate::LockScope) it sits in does that. A press anywhere in them is never the tile's.
+///   Short of room, the tabs give way first, then the buttons fold from the left; the close never, as a
+///   tile narrows no further than its header's least.
 ///   It runs inside this component's render, so hooks belong in a component it returns.
 /// - `on_add`: the header's `+` asks the host to open a tab in that tile; without it there is no `+`.
 #[component]
@@ -417,7 +419,15 @@ pub fn PackedArea(
 									},
 									match labels.get(&tab.id) {
 										Some(label) => label.clone(),
-										None => rsx! { "{tab.title}" },
+										None => {
+											let (head, tail) = tab.title.split_at(tab.title.find(' ').unwrap_or(tab.title.len()));
+											rsx! {
+												span { class: "tl-title",
+													span { class: "tl-title-head", {head} }
+													{tail}
+												}
+											}
+										}
 									}
 									if !frame.locked {
 										button {
@@ -432,30 +442,53 @@ pub fn PackedArea(
 									}
 								}
 							}
-							div { class: "tl-actions", onpointerdown: |e: PointerEvent| e.stop_propagation(),
-								if let Some(actions) = actions {
-									{
-										actions
-											.call(Tile {
-												group: gid,
-												active: frame.tabs.iter().find(|t| t.active).expect("a tile shows one active tab").id.clone(),
-												maximized: frame.maximized,
-												floating: frame.floating,
-												api,
-											})
+							div {
+								class: "tl-actions",
+								onpointerdown: |e: PointerEvent| e.stop_propagation(),
+								onresize: move |_| {
+									#[cfg(target_arch = "wasm32")]
+									if let Some(root) = root.peek().as_ref() {
+										let least = tilers_core::least_widths(root);
+										// An unchanged header changes nothing, so its write's notification is dropped.
+										let (mut s, notify) = state.write_unchecked().into_parts();
+										let changed = s.set_headers(least);
+										drop(s);
+										if changed {
+											drop(notify);
+										} else {
+											std::mem::forget(notify);
+										}
+									}
+								},
+								div { class: "tl-fold", // right to left: the first folds last
+									button { class: "tl-action", title: "Keybinds", onclick: move |_| state.write().open_help(gid), "?" }
+									if !frame.locked {
+										button {
+											class: "tl-action",
+											title: if frame.floating { "Dock" } else { "Float" },
+											onclick: move |_| state.write().toggle_float(gid),
+											if frame.floating { "⊟" } else { "⧉" }
+										}
+										if let Some(on_add) = on_add {
+											button { class: "tl-action", title: "Add a tab", onclick: move |_| on_add.call(gid), "+" }
+										}
+									}
+									if let Some(actions) = actions {
+										div { class: "tl-host-actions",
+											{
+												actions
+													.call(Tile {
+														group: gid,
+														active: frame.tabs.iter().find(|t| t.active).expect("a tile shows one active tab").id.clone(),
+														maximized: frame.maximized,
+														floating: frame.floating,
+														api,
+													})
+											}
+										}
 									}
 								}
-								button { class: "tl-action", title: "Keybinds", onclick: move |_| state.write().open_help(gid), "?" }
 								if !frame.locked {
-									if let Some(on_add) = on_add {
-										button { class: "tl-action", title: "Add a tab", onclick: move |_| on_add.call(gid), "+" }
-									}
-									button {
-										class: "tl-action",
-										title: if frame.floating { "Dock" } else { "Float" },
-										onclick: move |_| state.write().toggle_float(gid),
-										if frame.floating { "⊟" } else { "⧉" }
-									}
 									button { class: "tl-action", title: "Close", onclick: move |_| state.write().close_tile(gid), "✕" }
 								}
 							}

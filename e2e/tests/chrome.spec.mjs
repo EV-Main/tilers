@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-// A tile's header is the framework's: its tabs with their `×`, then the host's own buttons, then `? + ⧉ ✕`.
+// A tile's header is the framework's: its tabs with their `×`, then the host's own buttons, then `+ ⧉ ? ✕`.
 // The host adds; it never replaces or hides. A locked scope (insilico's top-bar lock) hides what would
 // close, move or add a tile.
 
@@ -12,8 +12,9 @@ test.beforeEach(async ({ page }) => {
 const tileOf = (page, prefix) => page.locator(`.tl-tile:has(.tl-tab[data-panel^="${prefix}"])`)
 
 test("the host's buttons come first, the framework's always follow", async ({ page }) => {
-	const titles = await page.locator('.tl-tile').first().locator('.tl-actions button').evaluateAll((els) => els.map((e) => e.title))
-	expect(titles).toEqual(['Maximize', 'Keybinds', 'Add a tab', 'Float', 'Close'])
+	const buttons = page.locator('.tl-tile').first().locator('.tl-actions button')
+	const titles = await buttons.evaluateAll((els) => els.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((e) => e.title))
+	expect(titles).toEqual(['Maximize', 'Add a tab', 'Float', 'Keybinds', 'Close'])
 })
 
 test("a tab's × closes that tab alone, the header's ✕ the whole tile", async ({ page }) => {

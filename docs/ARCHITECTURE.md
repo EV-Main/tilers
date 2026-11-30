@@ -65,6 +65,9 @@ area moves the tile, a tab drags out or joins) and its management (a tab's `×`,
 close). A host fills in content — a panel's tab label — and may *add* buttons before the framework's
 (`actions`); it takes management away only through a lock scope. A press on a control inside a
 label or an added button is the control's.
+Short of room a header gives way in one order: the tabs to their labels' min-content, then the buttons
+fold from the left (the host's, `+`, float/dock, `?`). The close never folds: the binding measures each
+header's least (`least_widths`) into `PackedState::set_headers`, and a tile's floor holds it.
 A lock scope (`LockScope`) is an area of the host's page with one switch (`LockToggle`), which the host
 places; the lock itself is the dock's, `PackedState::locked`, and the binding pushes the nearest scope's
 effective value (its own, or any outer scope's) into it. A dock in no scope is never locked.
@@ -132,8 +135,9 @@ in a microtask after the keydown, so it may `notify` synchronously. Precedence i
 - `focused`/`maximized` are overlay state beside the grid, never cells; they are filtered
   through `live()` so a stale id is inert. `drag`/`resize` address cells, so anything that
   replaces them (`reset`, and hence the band latch, and `load`) must clear them too.
-- Pixel layout is the browser's job; the model is unit-free steps. Measured boxes and the root's
-  scroll offset are the only re-entries of pixels, and whether the root is framed the one DOM fact.
+- Pixel layout is the browser's job; the model is unit-free steps. Measured boxes, the root's
+  scroll offset and each header's least width are the only re-entries of pixels, and whether the root
+  is framed the one DOM fact.
 - Content keeps a tile's whole body below the title bar; the edge grips are strips over its edges,
   and its scrollbars stop short of the corner and leave their outer edge to the grip.
 - One gesture at a time: a drag can't start while a resize is in flight, nor a resize while a drag
@@ -148,7 +152,8 @@ in a microtask after the keydown, so it may `notify` synchronously. Precedence i
   wider. Either way the container's width decides how wide a column renders, never where a tile is.
 - A min belongs to the panel (`DockPanel::min`), not the tile. A cell's floor is derived from its
   tabs' declared mins at the column step it renders at (with `scroll_x`, the stretched one) and the
-  least row, on every measure, tab change and settled gesture; never stored as layout. A placement
+  least row, on every measure, tab change and settled gesture; never stored as layout. A rendered
+  tile's floor is also never under its header's least, so its close always shows. A placement
   is floored at the least step, which no stretch goes under.
 - A cached layout that is corrupt, from a future schema, or empty is a **miss** that says
   so on the console — never a silent wipe.

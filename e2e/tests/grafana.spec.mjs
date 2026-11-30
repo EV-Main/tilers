@@ -19,7 +19,7 @@ const boot = async (page, path = DOCK) => {
 	await page.goto(path)
 	await page.waitForFunction((n) => document.querySelectorAll('.tl-grafana-slot').length === n, PANELS, { timeout: 30_000 })
 	// variables resolve, so titles carry `$deployment`'s value
-	await expect(page.locator('.tl-tab').first()).toHaveText(/· AA$/)
+	await expect(page.locator('.tl-tab .tl-title').first()).toHaveText(/· AA$/)
 }
 
 const tab = (page, title) => page.locator('.tl-tab', { hasText: new RegExp(`^${title} ·`) })
@@ -79,7 +79,7 @@ test('a closed panel reopens from a tile’s +', async ({ page }) => {
 	await tile('Switch').locator('button[title="Add a tab"]').click()
 	await expect(page.getByRole('menuitem')).toHaveText(['Flux · AA'])
 	await page.getByRole('menuitem', { name: 'Flux · AA' }).click()
-	await expect(tile('Switch').locator('.tl-tab')).toHaveText(['Switch · AA', 'Flux · AA'])
+	await expect(tile('Switch').locator('.tl-tab .tl-title')).toHaveText(['Switch · AA', 'Flux · AA'])
 	await expect(overlay(page, 9).locator('[data-testid="data-testid panel content"]')).toBeVisible()
 })
 
