@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1
+
+A narrow tile's header no longer runs its title under the buttons. The titles narrow first, each down to
+its first word; then the buttons fold from the left (`+`, `⧉`, `?`). The `✕` never folds: a tile
+narrows no further than its header needs. A tab dragged past a strip's last tab lands after it, not
+before.
+
 ## 0.7.0
 
 The tile header is tilers' own again: each tab's `×`, then `?`, `+`, float/dock and close; the header's
