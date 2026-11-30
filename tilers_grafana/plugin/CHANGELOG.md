@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2
+
+A narrowed title fills its line up to the ellipsis, rather than stopping at its last whole word.
+
 ## 0.7.1
 
 A narrow tile's header no longer runs its title under the buttons. The titles narrow first, each down to
