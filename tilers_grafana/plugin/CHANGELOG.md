@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+
+The tile header is tilers' own again: each tab's `×`, then `?`, `+`, float/dock and close; the header's
+`✕` and `leader Backspace` close the whole tile. A tile floats above the dashboard (`⧉` or `leader z`),
+stays put while it scrolls, and docks where it is dropped (`⊟`, or a drag of its tab); `Esc` closes the
+focused float. Tiles no longer collapse.
+The leader (`Alt+z`) opens from a text field too, and on a non-Latin keyboard layout binds match by the
+key's position. The resize corner is two strokes over the content.
+
 ## 0.6.0
 
 Rows stretch so a layout shorter than its view ends at the bottom, never below `2rem`, so a deeper one
