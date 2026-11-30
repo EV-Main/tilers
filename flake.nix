@@ -33,8 +33,9 @@
         js = v_flakes.js { inherit pkgs; packages = [ "tilers_grafana/plugin" ]; node = pkgs.nodejs_24; };
         # its imports of src/wasm (gitignored) resolve only once the glue is built
         pluginTypecheck = pkgs.lib.findFirst (p: p.name == "tilers_grafana-plugin-typecheck") (throw "js lists the plugin") js.particles.errors;
-        e2e = name: projects: browsers: serve: ready: js.playwright {
-          inherit name browsers;
+        e2e = name: projects: serve: ready: js.playwright {
+          inherit name;
+          browsers = [ "chromium" "firefox" ]; # one for both particles: each links the same node_modules
           package = "e2e";
           config = "tests";
           runtimeInputs = [ rust pkgs.mold pkgs.pkg-config pkgs.openssl wasm-bindgen-cli pkgs.curl pkgs.util-linux pkgs.python3 ];
@@ -64,11 +65,11 @@
                 text = "${pkgs.lib.getExe pluginWasm}\n${pkgs.lib.getExe pluginTypecheck.prepare}";
               };
             })
-            (e2e "e2e" [ "chromium" "firefox" ] [ "chromium" "firefox" ]
+            (e2e "e2e" [ "chromium" "firefox" ]
               # built first: `dx serve` answers with its loading page while it builds
               "sh -c '${pkgs.lib.getExe pkgs.dioxus-cli} build --example insilico --package tilers_dioxus --platform web && exec python3 -m http.server 8111 --bind 127.0.0.1 -d target/dx/insilico/debug/web/public'"
               "http://127.0.0.1:8111/")
-            (e2e "e2e-grafana" [ "grafana" ] [ "chromium" ] (pkgs.lib.getExe devGrafana) "http://127.0.0.1:54581/api/health")
+            (e2e "e2e-grafana" [ "grafana" ] (pkgs.lib.getExe devGrafana) "http://127.0.0.1:54581/api/health")
           ];
           # The film is generated and committed, so nothing else notices when the generator moves
           # under it. Daily rather than per-run: it builds the workspace to redraw one SVG.

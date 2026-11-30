@@ -51,7 +51,7 @@ pub const CSS: &str = r#"
 .tl-tab:hover { filter: brightness(1.3); }
 /* A title keeps its first word whole and breaks anywhere after it, so that word is its least; one line shows. */
 .tl-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden;
-	white-space: normal; overflow-wrap: anywhere; }
+	white-space: normal; word-break: break-all; }
 .tl-title-head { white-space: nowrap; }
 /* A tab's own close: shown on the active tab, and on any tab under the pointer. */
 .tl-tab-close { cursor: pointer; border: 0; background: transparent; color: inherit; font: inherit; line-height: 1;

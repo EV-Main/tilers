@@ -14,7 +14,7 @@ use tilers_core::{MinSize, PanelId};
 /// `label` is what its tab shows, `title` when `None`; the drag ghost and the help name it by `title`.
 /// A press on a control in it (a button, a link, a field) is the control's, never the tab's. The tab's
 /// close is the framework's, after the label. Short of room the tab narrows to the label's min-content, so
-/// what must stay whole is unbreakable (`white-space: nowrap`) and the rest breaks anywhere; one line shows.
+/// what must stay whole is unbreakable (`white-space: nowrap`) and the rest breaks anywhere (`word-break: break-all`); one line shows.
 ///
 /// `content` is an eagerly-built `VNode`; that is fine because the overlay diffs by key, not by
 /// tree position. If lazy construction is ever needed, swap to `Callback<PanelId, Element>` — the
