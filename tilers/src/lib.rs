@@ -5,7 +5,7 @@
 //! This crate is a thin **facade** over the ecosystem — pick a UI binding with a feature flag:
 //!
 //! ```toml
-//! tilers = { version = "0.5", features = ["dioxus"] }   # or ["leptos"]
+//! tilers = { version = "0.7", features = ["dioxus"] }   # or ["leptos"]
 //! ```
 //!
 //! - Always available: [`core`] re-exports [`tilers_core`] — the framework-agnostic engine

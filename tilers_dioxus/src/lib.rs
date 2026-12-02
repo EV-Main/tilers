@@ -15,5 +15,5 @@ pub mod view;
 
 pub use lock::{LockScope, LockToggle};
 pub use panel::DockPanel;
-pub use tilers_core::{Band, Config, Group, GroupId, MinSize, PackedGrid, PackedState, PanelId, Step, keys, model};
+pub use tilers_core::{Band, Config, Group, GroupId, Keys, MinSize, PackedGrid, PackedState, PanelId, Step, keys, model};
 pub use view::{PackedApi, PackedArea, Tile};

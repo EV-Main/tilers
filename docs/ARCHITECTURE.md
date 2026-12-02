@@ -157,11 +157,14 @@ in a microtask after the keydown, so it may `notify` synchronously. Precedence i
   is floored at the least step, which no stretch goes under.
 - A cached layout that is corrupt, from a future schema, or empty is a **miss** that says
   so on the console — never a silent wipe.
+- A page has one keymap (`~/s/ev/web_std/docs/ARCHITECTURE.md`, "The `keymap` library"): a dock on a page
+  whose host binds keys too is `Keys::Page`, its footprint bound into the page's (`tilers_core::page`) rather
+  than heard by a listener of its own, which would act on keys the page's already did.
 - The framework's global key footprint is exactly `Keymap::root` (the leader being a root scope) ∪
   {Esc while the help, an inspect popup or a chord is open, or a float is focused}. Everything else waits behind the leader.
 - One dock answers a keydown: the one a pointer last pressed in, claimed in the capture phase so of
   nested docks the innermost wins; before any press (or once that dock is gone), every dock not
-  nested in another. Its maximize key alone reaches past it: to the tile under the pointer, of nested
+  nested in another (with `Keys::Page`, the first of them: the page's keymap takes a chord once). Its maximize key alone reaches past it: to the tile under the pointer, of nested
   docks the innermost's, which then answers the keydowns; over none, its own focused tile.
 - A key aimed at an editable never acts, so text undo and typing stay native; that rule and the
   footprint's are the library's: `~/s/ev/web_std/docs/ARCHITECTURE.md`, "The `keymap` library".

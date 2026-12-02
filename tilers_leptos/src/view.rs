@@ -14,6 +14,8 @@ use std::{
 };
 
 use leptos::prelude::*;
+#[cfg(target_arch = "wasm32")]
+use tilers_core::Keys;
 use tilers_core::{Band, CSS, Config, Group, GroupId, MinSize, PackedState, PanelId, model::serial::LoadError};
 
 use crate::{lock::Scope, panel::DockPanel};
@@ -171,6 +173,8 @@ pub fn PackedArea(
 ) -> impl IntoView {
 	let cfg = config.unwrap_or_default();
 	let scroll_x = cfg.scroll_x;
+	#[cfg(target_arch = "wasm32")]
+	let keys = cfg.keys;
 	let state = RwSignal::new_local(PackedState::new(cfg));
 	let api = PackedApi { state, panels };
 	let root = NodeRef::<leptos::html::Div>::new();
@@ -218,6 +222,22 @@ pub fn PackedArea(
 				el.add_event_listener_with_callback("pointerleave", (*out).as_ref().unchecked_ref())
 					.expect("add pointerleave listener");
 				state.update(|s| s.set_root(el.clone().into()));
+				if keys == Keys::Page {
+					state.with_untracked(|s| {
+						s.join_page(
+							move |cmd| {
+								state.update(|s| {
+									s.command(cmd);
+								})
+							},
+							move || {
+								state.update(|s| {
+									s.escape();
+								})
+							},
+						)
+					});
+				}
 				observer.observe(&el);
 				measure(el.into(), state, api, on_band.as_ref())
 			}
@@ -308,10 +328,14 @@ pub fn PackedArea(
 		window
 			.add_event_listener_with_callback("dragend", dragend.as_ref().unchecked_ref())
 			.expect("add dragend listener");
-		window
-			.add_event_listener_with_callback_and_bool("keydown", keydown.as_ref().unchecked_ref(), true)
-			.expect("add keydown listener");
-		window.add_event_listener_with_callback("blur", blur.as_ref().unchecked_ref()).expect("add blur listener");
+		if keys == Keys::Own {
+			window
+				.add_event_listener_with_callback_and_bool("keydown", keydown.as_ref().unchecked_ref(), true)
+				.expect("add keydown listener");
+			window.add_event_listener_with_callback("blur", blur.as_ref().unchecked_ref()).expect("add blur listener");
+		} else {
+			Effect::new(move |_| state.with(|s| s.page_escapes()));
+		}
 		let held = send_wrapper::SendWrapper::new((keydown, blur, dragend));
 		on_cleanup(move || {
 			let (keydown, blur, dragend) = held.take();
@@ -319,10 +343,12 @@ pub fn PackedArea(
 			window
 				.remove_event_listener_with_callback("dragend", dragend.as_ref().unchecked_ref())
 				.expect("remove dragend listener");
-			window
-				.remove_event_listener_with_callback_and_bool("keydown", keydown.as_ref().unchecked_ref(), true)
-				.expect("remove keydown listener");
-			window.remove_event_listener_with_callback("blur", blur.as_ref().unchecked_ref()).expect("remove blur listener");
+			if keys == Keys::Own {
+				window
+					.remove_event_listener_with_callback_and_bool("keydown", keydown.as_ref().unchecked_ref(), true)
+					.expect("remove keydown listener");
+				window.remove_event_listener_with_callback("blur", blur.as_ref().unchecked_ref()).expect("remove blur listener");
+			}
 		});
 	}
 

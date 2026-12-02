@@ -10,6 +10,8 @@ use std::{
 };
 
 use dioxus::{html::input_data::MouseButton, prelude::*};
+#[cfg(target_arch = "wasm32")]
+use tilers_core::Keys;
 use tilers_core::{Band, CSS, Config, Frame, Group, GroupId, MinSize, PackedState, PanelId};
 
 use crate::{lock::Scope, panel::DockPanel};
@@ -172,6 +174,8 @@ pub fn PackedArea(
 ) -> Element {
 	let cfg = config.unwrap_or_default();
 	let scroll_x = cfg.scroll_x;
+	#[cfg(target_arch = "wasm32")]
+	let keys = cfg.keys;
 	// Root-scope, not this scope: `PackedApi` is driven from outside `PackedArea`'s subtree, so the
 	// cell must outlive this component (this root component never unmounts).
 	let mut state = use_hook(move || Signal::new_in_scope(PackedState::new(cfg), ScopeId::ROOT));
@@ -202,14 +206,16 @@ pub fn PackedArea(
 				e.prevent_default();
 			}
 		});
-		// Capture phase: fire before any descendant (Google Maps, Plotly, …) can `stopPropagation` a
-		// keydown on its way up to `window`, which would otherwise silence every bind.
-		window
-			.add_event_listener_with_callback_and_bool("keydown", key.as_ref().unchecked_ref(), true)
-			.expect("add keydown listener");
 		let mut state = state;
 		let blur = Closure::<dyn FnMut()>::new(move || state.write().cancel_chord());
-		window.add_event_listener_with_callback("blur", blur.as_ref().unchecked_ref()).expect("add blur listener");
+		if keys == Keys::Own {
+			// Capture phase: fire before any descendant (Google Maps, Plotly, …) can `stopPropagation` a
+			// keydown on its way up to `window`, which would otherwise silence every bind.
+			window
+				.add_event_listener_with_callback_and_bool("keydown", key.as_ref().unchecked_ref(), true)
+				.expect("add keydown listener");
+			window.add_event_listener_with_callback("blur", blur.as_ref().unchecked_ref()).expect("add blur listener");
+		}
 		// A carry's drag ended: dropped here, `drop` came first and released it; anywhere else, it lands nowhere.
 		let dragend = Closure::<dyn FnMut()>::new(move || {
 			if state.peek().carrying() {
@@ -244,12 +250,14 @@ pub fn PackedArea(
 		use wasm_bindgen::JsCast;
 		state.peek().hover(None);
 		let window = web_sys::window().expect("a browser window");
-		window
-			.remove_event_listener_with_callback_and_bool("keydown", listeners.0.as_ref().unchecked_ref(), true)
-			.expect("remove keydown listener");
-		window
-			.remove_event_listener_with_callback("blur", listeners.1.as_ref().unchecked_ref())
-			.expect("remove blur listener");
+		if keys == Keys::Own {
+			window
+				.remove_event_listener_with_callback_and_bool("keydown", listeners.0.as_ref().unchecked_ref(), true)
+				.expect("remove keydown listener");
+			window
+				.remove_event_listener_with_callback("blur", listeners.1.as_ref().unchecked_ref())
+				.expect("remove blur listener");
+		}
 		window
 			.remove_event_listener_with_callback("dragend", listeners.2.as_ref().unchecked_ref())
 			.expect("remove dragend listener");
@@ -310,6 +318,13 @@ pub fn PackedArea(
 				.expect("cancelAnimationFrame never throws");
 		}
 		frames.0.take(); // the closure holds `request`, which holds the closure
+	});
+
+	#[cfg(target_arch = "wasm32")]
+	use_effect(move || {
+		if keys == Keys::Page {
+			state.read().page_escapes();
+		}
 	});
 
 	// A panel's declared min is host intent the state re-derives floors from.
@@ -541,6 +556,18 @@ pub fn PackedArea(
 					el.add_event_listener_with_callback("pointerleave", listening.5.as_ref().unchecked_ref())
 						.expect("add pointerleave listener");
 					state.write().set_root(el.clone());
+					if keys == Keys::Page {
+						state.peek().join_page(
+							move |cmd| {
+								let mut state = state;
+								state.write().command(cmd);
+							},
+							move || {
+								let mut state = state;
+								state.write().escape();
+							},
+						);
+					}
 					measure(&el, state, api, on_band);
 					root.set(Some(el));
 				}

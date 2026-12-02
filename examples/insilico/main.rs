@@ -29,7 +29,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 use market::{Market, xorshift};
-use tilers_dioxus::{Config, DockPanel, Group, GroupId, LockScope, LockToggle, MinSize, PackedApi, PackedArea, PanelId, Step, Tile};
+use tilers_dioxus::{Config, DockPanel, Group, GroupId, Keys, LockScope, LockToggle, MinSize, PackedApi, PackedArea, PanelId, Step, Tile};
 
 /// The catalog of insilico-style windows. Each declares its title, default size, and a per-type
 /// [`MinSize`] (in whichever unit reads naturally).
@@ -201,6 +201,17 @@ fn insilico_config(api: Signal<Option<PackedApi>>) -> Config {
 				.expect("publishing needs a dock")
 				.notify(format!("would publish {} bytes as the {band} default", json.len()));
 		})),
+		// `?keys=page`: its keys in the page's keymap, as a host sharing the page has them
+		keys: match web_sys::window()
+			.expect("a browser window")
+			.location()
+			.search()
+			.expect("a location has a search")
+			.contains("keys=page")
+		{
+			true => Keys::Page,
+			false => Keys::Own,
+		},
 		..Default::default()
 	}
 }

@@ -104,11 +104,7 @@ impl PackedState {
 		let platform = Platform::current();
 		#[cfg(not(target_arch = "wasm32"))]
 		let platform = Platform::Other;
-		let keys = Trie::new(&cfg.keymap, platform, |c| match c {
-			Command::Builtin(Builtin::Cache) => cfg.storage_key.is_some(),
-			Command::Builtin(Builtin::Publish) => cfg.on_publish.is_some(),
-			_ => true,
-		});
+		let keys = Trie::new(&cfg.keymap, platform, |c| cfg.binds(c));
 		Self {
 			grid: PackedGrid::default(),
 			cols,
@@ -155,6 +151,62 @@ impl PackedState {
 	/// the innermost claims last and keeps the keyboard.
 	pub fn claim_keys(&self) {
 		KEYS_OWNER.with(|o| o.set(Some(self.instance)));
+		#[cfg(target_arch = "wasm32")]
+		crate::page::settle(Some(self.instance));
+	}
+
+	/// Its keys into the page's keymap ([`Keys::Page`](crate::Keys::Page)), once its root is set: `run` runs a
+	/// command on this dock, `escape` its [`escape`](Self::escape). The binding then calls
+	/// [`page_escapes`](Self::page_escapes) as the state changes.
+	#[cfg(target_arch = "wasm32")]
+	pub fn join_page(&self, run: impl Fn(Command) + 'static, escape: impl Fn() + 'static) {
+		use ev_lib::keymap::page::Leaf;
+
+		use crate::keys::{Binding, Chord, Keymap, Node};
+		assert_eq!(self.cfg.keys, crate::Keys::Page, "a dock hearing its own keys joins no page keymap");
+		assert!(self.root.is_some(), "joined once mounted: whether it is nested is known then");
+		fn leaves(bs: &[Binding<Command>], cfg: &Config, run: &Rc<dyn Fn(Command)>) -> Vec<Binding<Leaf>> {
+			bs.iter()
+				.filter_map(|b| {
+					let node = match &b.node {
+						Node::Run { command, .. } if !cfg.binds(command) => return None,
+						Node::Run { id, command } => Node::Run {
+							id: id.clone(),
+							command: Leaf::new(command.to_string(), {
+								let (run, command) = (run.clone(), command.clone());
+								move || run(command.clone())
+							}),
+						},
+						Node::Scope { label, children } => match leaves(children, cfg, run) {
+							c if c.is_empty() => return None,
+							children => Node::Scope { label: label.clone(), children },
+						},
+					};
+					Some(Binding { on: b.on, node })
+				})
+				.collect()
+		}
+		let Keymap { root } = &self.cfg.keymap;
+		let run: Rc<dyn Fn(Command)> = Rc::new(run);
+		let dock = crate::page::Dock {
+			nested: self.nested,
+			keymap: leaves(root, &self.cfg, &run),
+			escape: Binding {
+				on: Chord { key: "Escape", .. }.into(),
+				node: Node::Run {
+					id: "escape".to_owned(),
+					command: Leaf::new("Close", escape),
+				},
+			},
+			escapes: self.escapes(),
+		};
+		crate::page::join(self.instance, dock, KEYS_OWNER.with(|o| o.get()));
+	}
+
+	/// Tells the page's keymap whether Esc has something to close here.
+	#[cfg(target_arch = "wasm32")]
+	pub fn page_escapes(&self) {
+		crate::page::escapes(self.instance, self.escapes(), KEYS_OWNER.with(|o| o.get()));
 	}
 
 	/// The pointer moved onto tile `over`, or off this dock. `over` carries what the maximize key does there when
@@ -1084,22 +1136,10 @@ impl PackedState {
 		}
 		let esc = k.normalized().as_deref() == Some("Escape") && !k.editable.expect("a host listens on a browser window, whose keydowns know their target") && !k.composing;
 		if esc && (self.help || !self.popups.is_empty()) {
-			self.help = false;
-			self.popups.clear();
 			self.keys.cancel();
-			return KeyOutcome {
-				prevent_default: true,
-				changed: true,
-			};
 		}
 		let was_open = self.keys.hint().is_some();
-		let float = self.live(self.focused).filter(|g| self.grid.floats.iter().any(|f| f.group.id == *g));
-		if let Some(g) = float
-			&& esc && !was_open
-			&& self.drag.is_none()
-			&& self.resize.is_none()
-		{
-			self.close_tile(g);
+		if esc && !was_open && self.escape() {
 			return KeyOutcome {
 				prevent_default: true,
 				changed: true,
@@ -1139,6 +1179,39 @@ impl PackedState {
 				}
 			}
 		}
+	}
+
+	/// Whether Esc has something to close: the help, the inspect popups, or failing those the focused float
+	/// (never mid-gesture).
+	pub fn escapes(&self) -> bool {
+		self.help || !self.popups.is_empty() || self.escaping_float().is_some()
+	}
+
+	fn escaping_float(&self) -> Option<GroupId> {
+		self.live(self.focused)
+			.filter(|g| self.grid.floats.iter().any(|f| f.group.id == *g))
+			.filter(|_| self.drag.is_none() && self.resize.is_none())
+	}
+
+	/// Esc, a chord pending aside: whether it closed something of [`escapes`](Self::escapes).
+	pub fn escape(&mut self) -> bool {
+		if self.help || !self.popups.is_empty() {
+			self.help = false;
+			self.popups.clear();
+			return true;
+		}
+		match self.escaping_float() {
+			Some(g) => {
+				self.close_tile(g);
+				true
+			}
+			None => false,
+		}
+	}
+
+	/// `cmd`, as a key bound to it runs it; whether it acted.
+	pub fn command(&mut self, cmd: Command) -> bool {
+		self.run(cmd)
 	}
 
 	/// Whether `cmd` acted. Commands that replace or drop cells wait out a gesture: `drag` and
@@ -1555,6 +1628,8 @@ impl Drop for PackedState {
 				o.set(None);
 			}
 		});
+		#[cfg(target_arch = "wasm32")]
+		crate::page::leave(self.instance, KEYS_OWNER.with(|o| o.get()));
 		self.hover(None);
 	}
 }

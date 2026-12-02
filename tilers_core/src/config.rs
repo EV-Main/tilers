@@ -5,9 +5,20 @@ use std::rc::Rc;
 
 use crate::keys::Keymap;
 
+/// What hears the keyboard.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Keys {
+	/// A `window` listener of the dock's own, with its own which-key popup.
+	Own,
+	/// The page's keymap (`ev_lib::keymap::page`), shared with the host and whatever else binds there:
+	/// a key is acted on once, and the page's which-key popup (the host's) shows the leader's scope.
+	Page,
+}
+
 #[derive(Clone)]
 pub struct Config {
 	pub keymap: Keymap,
+	pub keys: Keys = Keys::Own,
 	/// Desktop (`Xl`) column count: how many grid steps span the container's width on a wide screen.
 	/// Smaller [`Band`]s scale this down so the *physical* step stays ~constant and tiles stack
 	/// instead of shrinking. The rendered horizontal step is `container_width / cols`, so within a band
@@ -45,11 +56,24 @@ impl Default for Config {
 	}
 }
 
+impl Config {
+	/// Whether `command` is bound at all: caching wants somewhere to cache, publishing a publisher.
+	pub(crate) fn binds(&self, command: &crate::keys::Command) -> bool {
+		use crate::keys::{Builtin, Command};
+		match command {
+			Command::Builtin(Builtin::Cache) => self.storage_key.is_some(),
+			Command::Builtin(Builtin::Publish) => self.on_publish.is_some(),
+			_ => true,
+		}
+	}
+}
+
 /// Config never changes at runtime; a binding compares it only to decide whether to re-seed.
 /// Closures have no identity, so `on_publish` compares by presence.
 impl PartialEq for Config {
 	fn eq(&self, other: &Self) -> bool {
 		self.keymap == other.keymap
+			&& self.keys == other.keys
 			&& self.steps == other.steps
 			&& self.row_h_rem == other.row_h_rem
 			&& self.storage_key == other.storage_key
