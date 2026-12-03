@@ -58,7 +58,7 @@ fn seeded(cfg: Config) -> PackedState {
 	assert_eq!(s.take_band(), Some(false), "first measure is a miss natively");
 	for i in 0..2 {
 		let gid = s.mint_group_id();
-		s.place(Group::new(gid, PanelId(format!("p{i}"))), 10, 8);
+		s.place(Group::new(gid, PanelId(format!("p{i}"))), None, 10, 8);
 	}
 	s.capture_undo();
 	s.focus(GroupId(0));

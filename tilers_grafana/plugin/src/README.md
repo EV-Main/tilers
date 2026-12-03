@@ -7,6 +7,12 @@ each browser keeps its own arrangement (`Alt+Z`, then `S`). Panels render throug
 Rows, repeats, library panels, panel links and non-built-in annotations are refused with an error
 naming the panel; open such a dashboard natively.
 
+## Layout
+
+A fresh layout is the dashboard's: each panel at its `gridPos` column, dropped in `gridPos` order onto
+the panels above it, as Grafana stacks them, and grown to its `dock` mins. A browser's cached layout
+holds only while the dashboard's panels and `gridPos` are the ones it was cached against.
+
 ## Tabs
 
 Panels whose `gridPos` is identical open as the tabs of one tile, in the dashboard's `panels` order, the

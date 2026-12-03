@@ -53,6 +53,19 @@ test('every panel renders natively inside a tile', async ({ page }) => {
 	await expect(overlay(page, 11).locator('[data-testid="data-testid panel content"]')).toBeVisible()
 })
 
+test('a fresh layout is the dashboard’s: each panel in its gridPos column, stacked in its gridPos order', async ({ page }) => {
+	const at = Object.fromEntries(await Promise.all(FIXTURE.panels.map(async (p) => [p.id, await overlay(page, p.id).boundingBox()])))
+	for (const a of FIXTURE.panels) {
+		for (const b of FIXTURE.panels) {
+			const [ga, gb, ba, bb] = [a.gridPos, b.gridPos, at[a.id], at[b.id]]
+			if (ga.x === gb.x) expect(Math.abs(ba.x - bb.x), `${a.title} and ${b.title} share a column`).toBeLessThan(2)
+			if (ga.x < gb.x) expect(ba.x, `${a.title} is left of ${b.title}`).toBeLessThan(bb.x)
+			const columns = ga.x < gb.x + gb.w && gb.x < ga.x + ga.w
+			if (columns && ga.y + ga.h <= gb.y) expect(ba.y + ba.height, `${a.title} is above ${b.title}`).toBeLessThanOrEqual(bb.y + 1)
+		}
+	}
+})
+
 test('a tab-join switches panels, and the inactive tab stays quiet on refresh', async ({ page }) => {
 	await join(page, 'Flux', 'Switch')
 	const header = page.locator('.tl-header', { has: tab(page, 'Switch') })

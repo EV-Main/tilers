@@ -207,7 +207,7 @@ pub fn mount(root: HtmlElement, mut seeds: Vec<Seed>, storage_key: String, publi
 					tabs: run.iter().map(|s| s.id.clone()).collect(),
 					active: 0,
 				};
-				a.place(group, (edge(s.x + s.w) - edge(s.x)).max(1), s.h);
+				a.place(group, Some(edge(s.x)), (edge(s.x + s.w) - edge(s.x)).max(1), s.h);
 			}
 		});
 		let request_tab: Arc<dyn Fn(GroupId) + Send + Sync> = Arc::new(move |gid: GroupId| {

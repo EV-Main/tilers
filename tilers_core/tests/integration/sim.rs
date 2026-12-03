@@ -191,7 +191,7 @@ impl World {
 			let gid = self.state.mint_group_id();
 			let panel = self.mint_panel(min);
 			let (w, h) = (((cols as f64 * fw) as u32).max(1), ((rows as f64 * fh) as u32).max(1));
-			self.state.place(Group::new(gid, panel), w, h);
+			self.state.place(Group::new(gid, panel), None, w, h);
 		}
 		// give the first tile a second tab so tab-tears have something to bite on from the start.
 		let extra = self.mint_panel(min);

@@ -85,12 +85,12 @@ mod tests {
 	fn sample() -> PackedGrid {
 		let mut g = PackedGrid::default();
 		let gid = g.mint_group_id();
-		g.place(Group::new(gid, PanelId("a".into())), 3, 2, (1, 1), 6);
+		g.place(Group::new(gid, PanelId("a".into())), None, 3, 2, (1, 1), 6);
 		let gid = g.mint_group_id();
-		g.place(Group::new(gid, PanelId("b".into())), 2, 4, (1, 1), 6);
+		g.place(Group::new(gid, PanelId("b".into())), None, 2, 4, (1, 1), 6);
 		g.add_tab(GroupId(0), PanelId("c".into()));
 		let gid = g.mint_group_id();
-		g.place(Group::new(gid, PanelId("d".into())), 2, 2, (1, 1), 6);
+		g.place(Group::new(gid, PanelId("d".into())), None, 2, 2, (1, 1), 6);
 		g.lift(gid, 1, 1);
 		g
 	}

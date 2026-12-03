@@ -19,7 +19,7 @@ fn seeded() -> (PackedState, GroupId, GroupId) {
 	assert_eq!(s.take_band(), Some(false), "first measure is a miss natively");
 	let [a, b] = ["a", "b"].map(|p| {
 		let gid = s.mint_group_id();
-		s.place(Group::new(gid, id(p)), 32, 4);
+		s.place(Group::new(gid, id(p)), None, 32, 4);
 		gid
 	});
 	s.add_tab(a, id("c"));
@@ -132,7 +132,7 @@ fn the_host_keeps_every_power() {
 	let (mut s, a, b) = seeded();
 	s.set_locked(true);
 	let gid = s.mint_group_id();
-	s.place(Group::new(gid, id("new")), 8, 4);
+	s.place(Group::new(gid, id("new")), None, 8, 4);
 	assert!(s.grid().cells.iter().any(|c| c.group.id == gid), "it places");
 	s.resize(0, 20, 6);
 	assert_eq!((s.grid().cells[0].w, s.grid().cells[0].h), (20, 6));

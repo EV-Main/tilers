@@ -118,14 +118,21 @@ impl PackedGrid {
 	}
 
 	//#[codestyle::skip(swappable-args)]
-	/// Auto-pack `group` at the `pack`-chosen `(x, y)` with floor `min`. The starting size is a *want*,
-	/// the min a floor — same rule as `resize`/`refit`: the floor wins, and the view caps the width.
-	/// A clamped want is kept in `desired_*`, so a later widening or a lower floor restores it.
-	pub fn place(&mut self, group: Group, w: u32, h: u32, min: (u32, u32), cols: u32) {
+	/// Place `group` with floor `min`: its left edge at column `at`, dropped onto the skyline there, or
+	/// where `pack` chooses. The starting size is a *want*, the min a floor — same rule as
+	/// `resize`/`refit`: the floor wins, and the view caps the width. A clamped want is kept in
+	/// `desired_*`, so a later widening or a lower floor restores it.
+	pub fn place(&mut self, group: Group, at: Option<u32>, w: u32, h: u32, min: (u32, u32), cols: u32) {
 		let want_w = w.max(min.0);
 		let eff_w = want_w.min(cols);
 		let eff_h = h.max(min.1);
-		let (x, y) = pack(&self.cells, eff_w, eff_h, cols);
+		let (x, y) = match at {
+			Some(at) => {
+				let x = at.min(cols - eff_w);
+				(x, skyline(&self.cells, x, eff_w))
+			}
+			None => pack(&self.cells, eff_w, eff_h, cols),
+		};
 		self.cells.push(Cell {
 			group,
 			x,
@@ -135,7 +142,7 @@ impl PackedGrid {
 			min_w: min.0,
 			min_h: min.1,
 			desired_w: (eff_w != want_w).then_some(want_w),
-			desired_x: None,
+			desired_x: at.filter(|&at| at != x),
 			desired_h: (eff_h != h).then_some(h),
 			rank: 0,
 		});

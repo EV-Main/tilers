@@ -26,7 +26,7 @@ fn seeded() -> (PackedState, GroupId, GroupId) {
 	assert_eq!(s.take_band(), Some(false), "first measure is a miss natively");
 	let gids = ["a", "b"].map(|p| {
 		let gid = s.mint_group_id();
-		s.place(Group::new(gid, id(p)), 32, 4);
+		s.place(Group::new(gid, id(p)), None, 32, 4);
 		gid
 	});
 	(s, gids[0], gids[1])

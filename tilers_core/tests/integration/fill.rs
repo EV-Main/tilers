@@ -47,7 +47,7 @@ fn columns(n: usize, width: f64) -> PackedState {
 	assert_eq!(state.take_band(), Some(false), "first measure is a miss natively");
 	let rows = state.rows();
 	for (i, p) in panels.into_iter().enumerate() {
-		state.place(Group::new(GroupId(i as u64), p), 1, rows);
+		state.place(Group::new(GroupId(i as u64), p), None, 1, rows);
 	}
 	state
 }
@@ -63,7 +63,7 @@ fn seeded(sizes: &[(u32, u32)]) -> PackedState {
 	state.set_measure(ORIGIN, (WIDTH, HEIGHT), false);
 	assert_eq!(state.take_band(), Some(false), "first measure is a miss natively");
 	for (i, (p, &(w, h))) in panels.into_iter().zip(sizes).enumerate() {
-		state.place(Group::new(GroupId(i as u64), p), w, h);
+		state.place(Group::new(GroupId(i as u64), p), None, w, h);
 	}
 	state
 }
@@ -116,7 +116,7 @@ fn a_layout_spans_every_width_its_band_covers() {
 	assert_eq!(state.take_band(), Some(false), "first measure is a miss natively");
 	let half = state.cols().div_euclid(2);
 	for (i, p) in ["a", "b"].into_iter().enumerate() {
-		state.place(Group::new(GroupId(i as u64), PanelId(p.into())), half, 4);
+		state.place(Group::new(GroupId(i as u64), PanelId(p.into())), None, half, 4);
 	}
 	let json = state.save(); // laid out at the band's narrow end
 	for width in [1000.0, 1199.0, 1200.0, 2400.0] {

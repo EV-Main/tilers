@@ -90,7 +90,7 @@ export function toScene(dash: Dashboard & { uid: string }): EmbeddedScene {
       children: panels.map((p) => p.panel),
       gridPos: Object.fromEntries(panels.map((p) => [p.panel.state.key!, p.gridPos])),
       dock: Object.fromEntries(panels.map((p) => [p.panel.state.key!, p.dock])),
-      storageKey: `dv-grafana-${dash.uid}`,
+      storageKey: `dv-grafana-${dash.uid}-${fnv1a(JSON.stringify(panels.map((p) => [p.panel.state.key, p.gridPos])))}`, // a cache outlives no edit of the dashboard's layout
       host,
       titles: new Map(),
     }),

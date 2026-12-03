@@ -189,7 +189,7 @@ pub fn apply(action: &Action, world: &mut World, mid: &mut dyn FnMut(&World)) ->
 			world.structural_edit();
 			let gid = world.state.mint_group_id();
 			let panel = world.mint_panel(*min);
-			world.state.place(Group::new(gid, panel), *w, *h);
+			world.state.place(Group::new(gid, panel), None, *w, *h);
 		}
 		Action::Float { w, h, min } => {
 			world.structural_edit();

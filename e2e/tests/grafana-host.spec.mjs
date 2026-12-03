@@ -57,7 +57,7 @@ const layoutOf = async (browser) => {
 	await expect(page.locator('.tl-tile')).toHaveCount(2)
 	await page.keyboard.press('Alt+z')
 	await page.keyboard.press('s')
-	const json = await page.evaluate(() => localStorage.getItem('dv-grafana-tl-fixture-tabs-xl'))
+	const json = await page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => /^dv-grafana-tl-fixture-tabs-\w+-xl$/.test(k)) ?? ''))
 	await ctx.close()
 	expect(json, 'leader s wrote the xl layout').not.toBe(null)
 	return json

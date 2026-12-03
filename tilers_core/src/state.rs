@@ -260,11 +260,11 @@ impl PackedState {
 	// ------- imperative host API (folded from the old `PackedApi`) -------
 
 	//#[codestyle::skip(swappable-args)]
-	/// Auto-pack `group` at a wanted `w×h`, floored by its tabs' declared mins.
-	pub fn place(&mut self, group: Group, w: u32, h: u32) {
+	/// Place `group` at a wanted `w×h`, floored by its tabs' declared mins: at column `at`, or where it packs.
+	pub fn place(&mut self, group: Group, at: Option<u32>, w: u32, h: u32) {
 		assert!(self.step_px.0 > 0.0, "place before the first measure: no step size yet");
 		let (floor, cols) = (self.floor(&group.tabs, self.step_px), self.cols);
-		self.base().place(group, w, h, floor, cols);
+		self.base().place(group, at, w, h, floor, cols);
 		self.refloor();
 	}
 
@@ -826,7 +826,7 @@ impl PackedState {
 	fn landing(&self, g: &mut PackedGrid, d: &Drag) -> DragSource {
 		let Some((panel, w, h)) = &d.incoming else { return d.source.clone() };
 		let gid = g.mint_group_id();
-		g.place(Group::new(gid, panel.clone()), *w, *h, self.floor(std::slice::from_ref(panel), self.step_px), self.cols);
+		g.place(Group::new(gid, panel.clone()), None, *w, *h, self.floor(std::slice::from_ref(panel), self.step_px), self.cols);
 		DragSource::Tile(gid)
 	}
 

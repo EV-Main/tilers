@@ -17,7 +17,7 @@ fn seeded() -> PackedState {
 	assert_eq!(s.take_band(), Some(false), "first measure is a miss natively");
 	for p in ["a", "b"] {
 		let gid = s.mint_group_id();
-		s.place(Group::new(gid, id(p)), 32, 4);
+		s.place(Group::new(gid, id(p)), None, 32, 4);
 	}
 	assert_eq!(s.grid().cells.len(), 2);
 	s

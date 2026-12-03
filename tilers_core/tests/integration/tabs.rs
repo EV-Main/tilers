@@ -12,7 +12,7 @@ fn closing_a_tab_keeps_the_one_shown() {
 	s.set_measure((0.0, 0.0), (1600.0, 900.0), false);
 	assert_eq!(s.take_band(), Some(false), "first measure is a miss natively");
 	let a = s.mint_group_id();
-	s.place(Group::new(a, id("a")), 32, 4);
+	s.place(Group::new(a, id("a")), None, 32, 4);
 	s.add_tab(a, id("c"));
 	s.close(&id("a"));
 	assert_eq!(s.grid().cells[0].group.tabs, [id("c")]);

@@ -47,7 +47,7 @@ fn seed(api: PackedApi, panels: RwSignal<Vec<DockPanel>>) {
 		let id = panel.id.clone();
 		panels.update(|v| v.push(panel));
 		let gid = api.mint_group_id();
-		api.place(Group::new(gid, id), 10 + i as u32 * 3, 8);
+		api.place(Group::new(gid, id), None, 10 + i as u32 * 3, 8);
 	}
 }
 

@@ -30,12 +30,13 @@ pub struct PackedApi {
 }
 impl PackedApi {
 	//#[codestyle::skip(swappable-args)]
-	/// `group`'s panels must already be in `panels`: their declared mins floor the tile.
-	pub fn place(&self, group: Group, w: u32, h: u32) {
+	/// `group`'s panels must already be in `panels`: their declared mins floor the tile. `at` is its left
+	/// edge's column, `None` to let it pack.
+	pub fn place(&self, group: Group, at: Option<u32>, w: u32, h: u32) {
 		let mins = self.panels.with_untracked(|ps| mins(ps));
 		self.state.update(|s| {
 			s.set_panels(mins);
-			s.place(group, w, h)
+			s.place(group, at, w, h)
 		});
 	}
 

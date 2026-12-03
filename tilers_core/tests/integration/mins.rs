@@ -24,7 +24,7 @@ fn content_min_holds_as_the_view_shrinks() {
 	state.set_panels(HashMap::from([(panel.clone(), MinSize::Px { w: 0.0, h: content_h })]));
 	state.set_measure(ORIGIN, (WIDTH, 974.0), false);
 	assert_eq!(state.take_band(), Some(false), "first measure is a miss natively");
-	state.place(Group::new(GroupId(0), panel), 8, 4);
+	state.place(Group::new(GroupId(0), panel), None, 8, 4);
 	let wanted = tile_px_h(&state);
 	assert!(wanted >= content_h + state.title_h(), "placed below its min: {wanted}px");
 
