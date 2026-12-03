@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+A fresh layout keeps every panel in its `gridPos` column and order, as the native dashboard shows it, rather
+than packing each where it ends highest. A layout cached in the browser is dropped once the dashboard's
+panels or `gridPos` change, so an edited dashboard opens as authored everywhere.
+
 ## 0.7.2
 
 A narrowed title fills its line up to the ellipsis, rather than stopping at its last whole word.
