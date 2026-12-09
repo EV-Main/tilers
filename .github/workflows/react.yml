@@ -1,0 +1,54 @@
+name: React package
+
+# A `@evinvest/tilers-react-v<version>` tag publishes `tilers_react` to npm.
+on:
+  push:
+    tags: ['@evinvest/tilers-react-v*']
+
+permissions:
+  contents: read
+  id-token: write
+
+# .cargo/config.toml pins rustc-wrapper=sccache for local dev; runners have no sccache.
+env:
+  RUSTC_WRAPPER: ""
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tilers_react
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches package.json
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          [ "$GITHUB_REF_NAME" = "@evinvest/tilers-react-v$version" ] || { echo "tag $GITHUB_REF_NAME, package.json $version" >&2; exit 1; }
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.125
+      # Ubuntu's binaryen exports wasm-bindgen's externref table as the funcref one; 132 is what was verified.
+      - name: binaryen
+        run: |
+          curl -sfL https://github.com/WebAssembly/binaryen/releases/download/version_132/binaryen-version_132-x86_64-linux.tar.gz | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-version_132/bin" >> "$GITHUB_PATH"
+      - name: Build wasm
+        working-directory: .
+        run: |
+          cargo build --release -p tilers_react --target wasm32-unknown-unknown
+          wasm-bindgen --target web --out-dir tilers_react/src/wasm target/wasm32-unknown-unknown/release/tilers_react.wasm
+          wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int -o tilers_react/src/wasm/tilers_react_bg.wasm tilers_react/src/wasm/tilers_react_bg.wasm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+          cache: npm
+          cache-dependency-path: tilers_react/package-lock.json
+      - run: npm ci && npm run build
+      - env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public
