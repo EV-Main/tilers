@@ -160,7 +160,7 @@ impl PackedState {
 	/// [`page_escapes`](Self::page_escapes) as the state changes.
 	#[cfg(target_arch = "wasm32")]
 	pub fn join_page(&self, run: impl Fn(Command) + 'static, escape: impl Fn() + 'static) {
-		use crate::keys::{Binding, Chord, Keymap, Leaf, Node};
+		use crate::keys::{Binding, Chord, Leaf, Node};
 		assert!(self.root.is_some(), "joined once mounted: whether it is nested is known then");
 		let bind = match &self.cfg.keys {
 			crate::Keys::Own => panic!("a dock hearing its own keys joins no page keymap"),
@@ -191,7 +191,7 @@ impl PackedState {
 				})
 				.collect()
 		}
-		let Keymap { root } = &self.cfg.keymap;
+		let root = &self.cfg.keymap.root;
 		let run: Rc<dyn Fn(Command)> = Rc::new(run);
 		let dock = crate::page::Dock {
 			nested: self.nested,
@@ -1159,7 +1159,7 @@ impl PackedState {
 				changed: true,
 			};
 		}
-		match self.keys.key(&k) {
+		match self.keys.key(&k, &[]) {
 			Step::Opened => {
 				self.notice = None; // the hint takes its corner
 				KeyOutcome {
@@ -1230,7 +1230,7 @@ impl PackedState {
 
 	/// The leaf bound under `id`, as its keys run it; whether it acted. Panics on an id bound to nothing now.
 	pub fn run_bound(&mut self, id: &str) -> bool {
-		let cmd = self.keys.command(id).unwrap_or_else(|| panic!("no key runs {id:?} now")).clone();
+		let cmd = self.keys.command(id, &[]).unwrap_or_else(|| panic!("no key runs {id:?} now")).clone();
 		self.run(cmd)
 	}
 
@@ -1619,7 +1619,7 @@ impl PackedState {
 			pane: self
 				.live(self.focused)
 				.and_then(|g| titles.get(self.group(g).expect("live() checked the group exists").active_panel()).cloned()),
-			rows: self.keys.help(),
+			rows: self.keys.help(&[]),
 		})
 	}
 

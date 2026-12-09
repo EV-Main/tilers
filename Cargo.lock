@@ -1484,9 +1484,9 @@ dependencies = [
 
 [[package]]
 name = "ev_lib"
-version = "0.35.1"
+version = "0.36.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3af1368dbc70ae89eb52a0eae003a0ce273b6e08e88cf610a55860f3a8e90e9"
+checksum = "121898a74f8794049ca90f85568dd60d08a458c9e908e9a5e44315319af8f96a"
 dependencies = [
  "dioxus",
  "uuid",

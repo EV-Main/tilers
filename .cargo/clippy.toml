@@ -1,8 +1,14 @@
 allow-dbg-in-tests = true
 allow-expect-in-tests = true
-allow-len-without-is-empty = true
 allow-print-in-tests = true
 allow-unwrap-in-tests = true
-float_cmp = "allow"
-len_zero = "allow"
-undocumented_unsafe_blocks = "warn"
+
+[[disallowed-methods]]
+allow-invalid = true
+path = "web_sys::KeyboardEvent::code"
+reason = "a key is what the layout sends: bind it into ev_lib::keymap, or read KeyInput::normalized"
+
+[[disallowed-methods]]
+allow-invalid = true
+path = "dioxus_html::events::KeyboardData::code"
+reason = "a key is what the layout sends: bind it into ev_lib::keymap, or read KeyInput::normalized"

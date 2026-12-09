@@ -20,7 +20,7 @@ use leptos::{
 use send_wrapper::SendWrapper;
 use tilers_leptos::{
 	Band, Config, DockPanel, Group, GroupId, Keys, MinSize, PackedApi, PackedArea, PanelId, Store,
-	keys::{Binding, Chord, Keymap, Leaf, Node},
+	keys::{Binding, Chord, Leaf, Node},
 };
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlElement;
@@ -221,9 +221,7 @@ pub fn mount(
 			})),
 			None => Keys::Own,
 		},
-		keymap: Keymap {
-			root: Config::default().keymap.root.into_iter().take(1).collect(), // the leader is first; a JS page owns its root undo chords
-		},
+		keymap: Config::default().keymap.root.into_iter().take(1).collect::<Vec<_>>().into(), // the leader is first; a JS page owns its root undo chords
 		..Default::default()
 	};
 	let on_slot = SendWrapper::new(on_slot);

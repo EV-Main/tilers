@@ -112,31 +112,30 @@ pub(crate) fn default_keymap() -> Keymap {
 		other: Chord { key, ctrl: true, .. },
 		mac: Chord { key, meta: true, .. },
 	};
-	Keymap {
-		root: vec![
-			Binding {
-				on: Trigger {
-					other: Chord { key: "z", alt: true, .. },
-					mac: Chord { key: "t", ctrl: true, .. },
-				},
-				node: Node::Scope {
-					label: "leader".to_owned(),
-					children: vec![
-						run(key("u"), "undo", Builtin::Undo),
-						run(key("U"), "redo", Builtin::Redo),
-						run(key("f"), "maximize", Builtin::Maximize),
-						run(key("z"), "float", Builtin::Float),
-						run(key("Backspace"), "close", Builtin::Close),
-						run(key("d"), "inspect", Builtin::Inspect),
-						run(key("s"), "cache", Builtin::Cache),
-						run(key("S"), "publish", Builtin::Publish),
-						run(key("?"), "help", Builtin::Help),
-					],
-				},
+	vec![
+		Binding {
+			on: Trigger {
+				other: Chord { key: "z", alt: true, .. },
+				mac: Chord { key: "t", ctrl: true, .. },
 			},
-			run(cmd("z"), "undo-chord", Builtin::Undo),
-			run(Chord { key: "y", ctrl: true, .. }.into(), "redo-chord", Builtin::Redo),
-			run(cmd("Z"), "redo-shift-chord", Builtin::Redo),
-		],
-	}
+			node: Node::Scope {
+				label: "leader".to_owned(),
+				children: vec![
+					run(key("u"), "undo", Builtin::Undo),
+					run(key("U"), "redo", Builtin::Redo),
+					run(key("f"), "maximize", Builtin::Maximize),
+					run(key("z"), "float", Builtin::Float),
+					run(key("Backspace"), "close", Builtin::Close),
+					run(key("d"), "inspect", Builtin::Inspect),
+					run(key("s"), "cache", Builtin::Cache),
+					run(key("S"), "publish", Builtin::Publish),
+					run(key("?"), "help", Builtin::Help),
+				],
+			},
+		},
+		run(cmd("z"), "undo-chord", Builtin::Undo),
+		run(Chord { key: "y", ctrl: true, .. }.into(), "redo-chord", Builtin::Redo),
+		run(cmd("Z"), "redo-shift-chord", Builtin::Redo),
+	]
+	.into()
 }

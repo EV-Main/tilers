@@ -38,7 +38,7 @@ pub(crate) fn ev_lib_page() -> Bind {
 		};
 		Binding { on: b.on, node }
 	}
-	Rc::new(|b| Box::new(ev_lib::keymap::page::bind(leaf(b))))
+	Rc::new(|b| Box::new(ev_lib::keymap::page::bind(leaf(b), ev_lib::keymap::page::Where::Root)))
 }
 
 thread_local! {
