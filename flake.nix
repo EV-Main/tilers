@@ -30,9 +30,10 @@
             };
           };
         };
-        js = v_flakes.js { inherit pkgs; packages = [ "tilers_grafana/plugin" ]; node = pkgs.nodejs_24; };
-        # its imports of src/wasm (gitignored) resolve only once the glue is built
+        js = v_flakes.js { inherit pkgs; packages = [ "tilers_grafana/plugin" "tilers_react" ]; node = pkgs.nodejs_24; };
+        # the package's imports of src/wasm (gitignored) resolve only once the glue is built, and the plugin takes the built package
         pluginTypecheck = pkgs.lib.findFirst (p: p.name == "tilers_grafana-plugin-typecheck") (throw "js lists the plugin") js.particles.errors;
+        reactTypecheck = pkgs.lib.findFirst (p: p.name == "tilers_react-typecheck") (throw "js lists tilers_react") js.particles.errors;
         e2e = name: projects: serve: ready: js.playwright {
           inherit name;
           browsers = [ "chromium" "firefox" ]; # one for both particles: each links the same node_modules
@@ -55,14 +56,20 @@
           enable = true;
           inherit oldestSupportedVersion;
           jobs.default = true;
-          jobs.warnings.exclude = [ "code-duplication" ];
+          jobs.warnings.exclude = [ "code-duplication" "tilers_react-lint" ];
           jobs.warnings.augment = [{ name = "code-duplication"; args.excludePatterns = [ "docs/refs/**" ]; }]; # the references' sources, checked out as submodules
-          jobs.errors.exclude = [ "tilers_grafana-plugin-test" "tilers_grafana-plugin-typecheck" ]; # the plugin has no tests
+          jobs.errors.exclude = [ "tilers_grafana-plugin-test" "tilers_grafana-plugin-typecheck" "tilers_react-test" "tilers_react-typecheck" ]; # neither has unit tests; e2e covers both
           jobs.errors.augment = [
             (pluginTypecheck // {
               prepare = pkgs.writeShellApplication {
                 name = "tilers_grafana-plugin-prepare";
-                text = "${pkgs.lib.getExe pluginWasm}\n${pkgs.lib.getExe pluginTypecheck.prepare}";
+                text = "${pkgs.lib.getExe reactPkg}\n${pkgs.lib.getExe pluginTypecheck.prepare}";
+              };
+            })
+            (reactTypecheck // {
+              prepare = pkgs.writeShellApplication {
+                name = "tilers_react-prepare";
+                text = "${pkgs.lib.getExe reactWasm}\n${pkgs.lib.getExe reactTypecheck.prepare}";
               };
             })
             (e2e "e2e" [ "chromium" "firefox" ]
@@ -70,6 +77,9 @@
               "sh -c '${pkgs.lib.getExe pkgs.dioxus-cli} build --example insilico --package tilers_dioxus --platform web && exec python3 -m http.server 8111 --bind 127.0.0.1 -d target/dx/insilico/debug/web/public'"
               "http://127.0.0.1:8111/")
             (e2e "e2e-grafana" [ "grafana" ] (pkgs.lib.getExe devGrafana) "http://127.0.0.1:54581/api/health")
+            (e2e "e2e-react" [ "react" ]
+              "sh -c '${pkgs.lib.getExe reactPkg} && npm --prefix tilers_react run example && exec python3 -m http.server 8113 --bind 127.0.0.1 -d tilers_react'"
+              "http://127.0.0.1:8113/example/")
           ];
           # The film is generated and committed, so nothing else notices when the generator moves
           # under it. Daily rather than per-run: it builds the workspace to redraw one SVG.
@@ -109,13 +119,27 @@
           url = "https://dl.grafana.com/oss/release/grafana-12.3.1.linux-amd64.tar.gz";
           hash = "sha256-PKOxXRmqtLVneGsQO8phLXnacXaRRWfDQDPu3g9f6Lo=";
         };
-        pluginWasm = pkgs.writeShellApplication {
-          name = "plugin-wasm";
+        # `tilers_react/src/wasm`: the engine's glue, which `npm run build` ships in `dist`. `--release` for a release profile.
+        reactWasm = pkgs.writeShellApplication {
+          name = "react-wasm";
           runtimeInputs = [ rust pkgs.git pkgs.mold pkgs.pkg-config pkgs.openssl wasm-bindgen-cli ];
           text = ''
             root="$(git rev-parse --show-toplevel)"
-            cargo b -p tilers_grafana --target wasm32-unknown-unknown
-            wasm-bindgen --target web --out-dir "$root/tilers_grafana/plugin/src/wasm" "$root/target/wasm32-unknown-unknown/debug/tilers_grafana.wasm"
+            profile=debug
+            [ "''${1:-}" != --release ] || profile=release
+            cargo b -p tilers_react --target wasm32-unknown-unknown "$@"
+            wasm-bindgen --target web --out-dir "$root/tilers_react/src/wasm" "$root/target/wasm32-unknown-unknown/$profile/tilers_react.wasm"
+          '';
+        };
+        # The whole package, built in place: what a consumer links.
+        reactPkg = pkgs.writeShellApplication {
+          name = "react";
+          runtimeInputs = [ pkgs.git pkgs.nodejs_24 ];
+          text = ''
+            pkg="$(git rev-parse --show-toplevel)/tilers_react"
+            ${pkgs.lib.getExe reactWasm} "$@"
+            [ -d "$pkg/node_modules" ] || npm --prefix "$pkg" ci
+            npm --prefix "$pkg" run build
           '';
         };
         # The plugin against a local Grafana, provisioned with a testdata twin of devops' `ev-deployments`.
@@ -127,8 +151,13 @@
             root="$(git rev-parse --show-toplevel)"
             plugin="$root/tilers_grafana/plugin"
             state="$root/tmp/grafana"
-            ${pkgs.lib.getExe pluginWasm}
-            [ -d "$plugin/node_modules" ] || npm --prefix "$plugin" ci
+            ${pkgs.lib.getExe reactPkg}
+            if [ -d "$plugin/node_modules" ]; then
+              rm -rf "$plugin/node_modules/@evinvest/tilers-react" # a copy (install-links): this run's build replaces it
+              npm --prefix "$plugin" install --no-audit --no-fund
+            else
+              npm --prefix "$plugin" ci
+            fi
             rm -rf "$plugin/dist" # so the wait below sees this run's build
             mkdir -p "$state/plugins"
             ln -sfn "$plugin/dist" "$state/plugins/evmain-tilers-app"
@@ -182,6 +211,12 @@
           };
 
         apps.help = v_flakes.utils.help { inherit pkgs self system; };
+
+        apps.react = {
+          type = "app";
+          meta.description = "Build @evinvest/tilers-react in place (`tilers_react/dist`): `nix run .#react [-- --release]`";
+          program = pkgs.lib.getExe reactPkg;
+        };
 
         # Extra args pass through to the underlying serve command, e.g. `nix run .#dev -- leptos --port 9000`.
         apps.dev = {

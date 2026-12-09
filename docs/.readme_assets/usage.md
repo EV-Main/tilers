@@ -2,7 +2,7 @@ Hand `PackedArea` a `Signal` of `DockPanel`s (id + title + the content to render
 
 ```rust
 use dioxus::prelude::*;
-use tilers_dioxus::{Config, DockPanel, Group, MinSize, PackedApi, PackedArea, PanelId};
+use tilers_dioxus::{Config, DockPanel, Group, MinSize, PackedApi, PackedArea, PanelId, Store};
 
 fn app() -> Element {
     let panels = use_signal(Vec::<DockPanel>::new);
@@ -21,7 +21,7 @@ fn app() -> Element {
         }
     });
 
-    let config = Config { storage_key: Some("my-app-layout".into()), ..Default::default() };
+    let config = Config { store: Some(Store::Local("my-app-layout".into())), ..Default::default() };
     rsx! {
         // Needs a sized parent; height:100% collapses to 0 otherwise.
         div { style: "position:fixed; inset:0;",
@@ -52,14 +52,19 @@ let on_add = Callback::new(move |group: GroupId| catalog.set(Some(group)));
 
 **Mins** belong to the panel: `MinSize::Px`/`Rem` size its content box, `Steps` the whole tile. Every tile is floored to the max over its tabs, re-resolved on every measure, so a px need holds however short the window gets; a want the floor overrode comes back once the floor drops. Edit a panel's `min` in `panels` to re-floor it.
 
-**Bands and the seed cache.** A container width classifies into one of three `Band`s — `sm`/`md`/`xl` — each keeping its own arrangement, because a phone doesn't want a desktop's tiling. Set `Config::storage_key` and the framework caches the layout in `localStorage` under `<key>-<band>` on `leader s`, restoring it before your code runs. `on_band` fires once per band entry — at mount, and again on every crossing — *after* that resolution:
+**Bands and the store.** A container width classifies into one of three `Band`s — `sm`/`md`/`xl` — each keeping its own arrangement, because a phone doesn't want a desktop's tiling. `Config::store` is where `leader s` saves the band's layout and where entering the band restores it from, before your code runs:
 
-- `api.restored()` ⇒ the cache had a layout and the grid is already populated; walk `api.tab_ids()` to rebuild your panel list from the ids it holds.
+- `Store::Local(key)`: `localStorage` under `<key>-<band>`; saving says so in the dock's toast.
+- `Store::Host { read, write }`: yours, e.g. your server per user account. `read(band)` answers from what you fetched before mounting; `write(band, json)` is handed the layout after the keydown, and you say how it went with `api.notify(text)`.
+
+`on_band` fires once per band entry — at mount, and again on every crossing — *after* that resolution:
+
+- `api.restored()` ⇒ the store had a layout and the grid is already populated; walk `api.tab_ids()` to rebuild your panel list from the ids it holds.
 - otherwise the grid is empty and it's yours to fill: `place` your tiles, or `load` a default you fetched yourself.
 
-A cached payload that is corrupt, from a future schema, or empty counts as a miss and says so on the console — never a silent reset. Persistence is wasm-only (a no-op natively, so every band reports a miss).
+A stored payload that is corrupt, from a future schema, or empty counts as a miss and says so on the console — never a silent reset, and nothing is written back until the user saves. Persistence is wasm-only (a no-op natively, so every band reports a miss).
 
-**Publishing a default.** The framework never talks to a server. `leader S` caches, then hands `Config::on_publish` the band and its layout JSON, after the keydown; persist it wherever you like (behind your own authorization) to become the default fresh clients `load` in `on_band`, and say how it went with `api.notify(text)`, the dock's toast. `leader s` caches alone, and toasts on its own.
+**Publishing a default.** The framework never talks to a server. `leader S` saves, then hands `Config::on_publish` the band and its layout JSON, after the keydown; persist it wherever you like (behind your own authorization) to become the default fresh clients `load` in `on_band`, and say how it went with `api.notify(text)`. Precedence: the store → your default → your seed.
 
 **Resizing.** A grip takes its own tile only. On a boundary between two tiles it is the left tile's right grip: dragging it left shrinks that tile and leaves the right one where it is; dragging it right pushes the tiles it reaches, shrinking them down to their min. A left edge with room beside it has a grip of its own, pushing what it reaches the same way; the view's edge and a boundary have none. In a dock that is framed (its page in an iframe, or itself inside another dock's tile), a tile on the right edge of the view, or reaching or running past its bottom, has that grip just inside the edge instead, clear of the host's own; it only shrinks the tile, and the bottom one brings the tile's bottom to where you pull it. The bottom grip sets the height and pushes the stack below down; the corner is the right grip and the bottom one. A gesture is worked out from the layout at the press, so dragging back restores whatever it shrank.
 
@@ -77,6 +82,7 @@ api.resize(idx, new_w, new_h);             // the right grip and the bottom one,
 api.reset();                               // wipe the layout back to empty
 let json = api.save(); api.load(&json)?;   // `load` errors on corrupt/future JSON
 api.notify(text);                          // the dock's toast
+api.run("cache");                          // a bound key's command by its id, as its keys run it (a host's own button)
 api.cols(); api.band(); api.tab_ids();     // tab_ids: tiles' then floats'
 ```
 
@@ -86,10 +92,33 @@ api.cols(); api.band(); api.tab_ids();     // tab_ids: tiles' then floats'
 
 **Nested docks** — a dock inside another's tile works as is: the keyboard goes to the dock last pressed in (the innermost), and before any press to the outer one.
 
-**Keybinds** (`Config::keymap`). The framework claims only `Keymap::root` and one leader, `Alt+z` (`Ctrl+t` on macOS); everything else waits behind the leader, where a which-key popup lists the next keys after `--tl-hint-delay` (150ms). Root holds the leader and `Ctrl+z`/`Ctrl+y`/`Ctrl+Shift+z` (`Cmd` on macOS) for undo/redo; aimed at a text field they stay the browser's text undo. Behind the leader: `u`/`U` undo/redo, `Backspace` closes the focused tile (all its tabs), `f` maximizes the hovered one (the focused one when the pointer is over none), `z` floats or docks it, `d` inspects it, `?` lists the whole keymap (as does a header's `?`), and `s`/`S` cache/cache-and-publish the layout (unbound without `storage_key`/`on_publish`). Rebinding the leader is changing `on` of the root binding holding `Node::Scope`; dropping it for flat binds is moving that scope's children into `root`, starting from `Config::default().keymap`. Your own commands are `Node::Run { id, command: Command::Custom { label, run } }` at any depth, `id` unique and stable, `Node::Scope` nests.
+**Keybinds** (`Config::keymap`). The framework claims only `Keymap::root` and one leader, `Alt+z` (`Ctrl+t` on macOS); everything else waits behind the leader, where a which-key popup lists the next keys after `--tl-hint-delay` (150ms). Root holds the leader and `Ctrl+z`/`Ctrl+y`/`Ctrl+Shift+z` (`Cmd` on macOS) for undo/redo; aimed at a text field they stay the browser's text undo. Behind the leader: `u`/`U` undo/redo, `Backspace` closes the focused tile (all its tabs), `f` maximizes the hovered one (the focused one when the pointer is over none), `z` floats or docks it, `d` inspects it, `?` lists the whole keymap (as does a header's `?`), and `s`/`S` save/save-and-publish the layout (unbound without `store`/`on_publish`). Rebinding the leader is changing `on` of the root binding holding `Node::Scope`; dropping it for flat binds is moving that scope's children into `root`, starting from `Config::default().keymap`. Your own commands are `Node::Run { id, command: Command::Custom { label, run } }` at any depth, `id` unique and stable, `Node::Scope` nests.
 
 **Grid** — `Config::steps` (default 64) is the desktop column count, scaled down per band so the *physical* step stays ~constant and tiles stack instead of shrinking; within a band the count is fixed, so a layout spans its view at any width the band covers. `Config::row_h_rem` (default `2rem`) is the least row, stretched so a layout shorter than the view ends at its bottom.
 
 **Sideways scrolling** — `Config::scroll_x: true` lets the grid run past the view's width, as it runs past its bottom: steps are square (`row_h_rem` wide), tiles placed at their least width (`place(group, 1, h)`, floored by their mins) line up in one row, the view scrolls sideways when the row is wider and the row stretches to its right edge when narrower. `api.cols()` is then the grid's bound, not a width to share out.
 
 **Theming** — set `--tl-*` custom properties on any ancestor for colors and timing: `--tl-accent`, `--tl-fg`, `--tl-group-bg`, `--tl-tab-bg`, `--tl-tab-active-bg`, `--tl-tab-active-fg`, `--tl-tab-border`, `--tl-tabstrip-bg`, `--tl-resize-bg`, `--tl-shadow-bg`, `--tl-content-pad` (the padding around your content inside its slot), `--tl-hint-delay`, `--tl-notice-hold`. The header's height is `Config::title_h_rem`, since the layout resolves it to px. That is the whole theming surface: the geometry of tiles, headers and tabs (padding, gaps, radii, borders) is the framework's, and the `.tl-*` classes are not a styling API — a host rule that overrides them is outside what tilers keeps working.
+
+**React** — `tilers_react/` is the npm package `@evinvest/tilers-react`: the Leptos binding compiled to wasm, and a `Dock` component whose panels are React elements (each portaled into its tile, so it keeps its state across moves). Client-only; React 18 or 19. Build it in place with `nix run .#react` (`-- --release` for a release profile), then link the directory (e.g. js-local's `_.js-local.json`: `"@evinvest/tilers-react": "<checkout>/tilers_react"`). No bundler config: the glue loads its `.wasm` through `new URL(…, import.meta.url)`, which webpack, Turbopack and Vite emit as an asset.
+
+```tsx
+const dock = useRef<DockHandle>(null);
+// fetched before mount: the store is read once, when the dock mounts
+<div style={{ height: "100%" }}>
+  <Dock
+    ref={dock}
+    panels={[{ id: "leads", title: "Leads", content: <Leads />, min: { w: 20, h: 10, unit: "rem" } }, …]}
+    store={{ saved, save: (band, json) => putLayout(band, json) }}   // or { key } for localStorage; omit for none
+    keys="page"
+  />
+</div>
+dock.current.save();   // what leader s does: `save` is handed the band's JSON
+dock.current.reset();  // back to the seed; the store keeps what it holds
+```
+
+- `panels`: `{ id, title, content, min?, at? }`. Without `at` every panel is a tab of one tile filling the dock; with it, `columns` says what `at: { x, y, w, h }` is counted in, and panels sharing a rect open as one tile's tabs. A change of ids or rects remounts; titles and mins update in place.
+- `store`, `published` + `onPublish`: as `Store` and `on_publish` above.
+- `keys`: `"page"` binds the dock's leader commands into the page's `KeymapProvider` (`@evinvest/uikit`) as `ev:keymap` from its `<tilers-dock>` element, so the page assigns them a scope: `elements={{ "tilers-dock": { on: { key: "l" }, label: "Layout" } }}`. `"own"` hears keys itself (`Alt+z`). Either way the root undo chords stay the page's; `u`/`U` undo under the leader.
+- `onAdd(tile)`: the header's `+`; open a closed panel with `dock.current.add(tile, id)` (`hosted()` lists the open ones).
+- It fills its sized parent; a panel's content scrolls inside its tile.

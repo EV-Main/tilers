@@ -21,7 +21,7 @@ use std::{
 use ev_lib::keymap::{Platform, Step, Trie};
 
 use crate::{
-	config::{Band, Config},
+	config::{Band, Config, Store},
 	keys::{Builtin, Command, Help, Hint, KeyInput, KeyOutcome},
 	model::{
 		Group, GroupId, PanelId,
@@ -155,16 +155,18 @@ impl PackedState {
 		crate::page::settle(Some(self.instance));
 	}
 
-	/// Its keys into the page's keymap ([`Keys::Page`](crate::Keys::Page)), once its root is set: `run` runs a
+	/// Its keys into the page's keymap ([`Keys::Page`](crate::Keys::Page), [`Keys::Host`](crate::Keys::Host)), once its root is set: `run` runs a
 	/// command on this dock, `escape` its [`escape`](Self::escape). The binding then calls
 	/// [`page_escapes`](Self::page_escapes) as the state changes.
 	#[cfg(target_arch = "wasm32")]
 	pub fn join_page(&self, run: impl Fn(Command) + 'static, escape: impl Fn() + 'static) {
-		use ev_lib::keymap::page::Leaf;
-
-		use crate::keys::{Binding, Chord, Keymap, Node};
-		assert_eq!(self.cfg.keys, crate::Keys::Page, "a dock hearing its own keys joins no page keymap");
+		use crate::keys::{Binding, Chord, Keymap, Leaf, Node};
 		assert!(self.root.is_some(), "joined once mounted: whether it is nested is known then");
+		let bind = match &self.cfg.keys {
+			crate::Keys::Own => panic!("a dock hearing its own keys joins no page keymap"),
+			crate::Keys::Page => crate::page::ev_lib_page(),
+			crate::Keys::Host(sink) => sink.clone(),
+		};
 		fn leaves(bs: &[Binding<Command>], cfg: &Config, run: &Rc<dyn Fn(Command)>) -> Vec<Binding<Leaf>> {
 			bs.iter()
 				.filter_map(|b| {
@@ -172,10 +174,13 @@ impl PackedState {
 						Node::Run { command, .. } if !cfg.binds(command) => return None,
 						Node::Run { id, command } => Node::Run {
 							id: id.clone(),
-							command: Leaf::new(command.to_string(), {
-								let (run, command) = (run.clone(), command.clone());
-								move || run(command.clone())
-							}),
+							command: Leaf {
+								label: command.to_string(),
+								run: {
+									let (run, command) = (run.clone(), command.clone());
+									Rc::new(move || run(command.clone()))
+								},
+							},
 						},
 						Node::Scope { label, children } => match leaves(children, cfg, run) {
 							c if c.is_empty() => return None,
@@ -195,10 +200,14 @@ impl PackedState {
 				on: Chord { key: "Escape", .. }.into(),
 				node: Node::Run {
 					id: "escape".to_owned(),
-					command: Leaf::new("Close", escape),
+					command: Leaf {
+						label: "Close".to_owned(),
+						run: Rc::new(escape),
+					},
 				},
 			},
 			escapes: self.escapes(),
+			bind,
 		};
 		crate::page::join(self.instance, dock, KEYS_OWNER.with(|o| o.get()));
 	}
@@ -658,7 +667,7 @@ impl PackedState {
 	}
 
 	/// Band-resolution latch: `Some(restored)` the first time a real step size lands, and again on
-	/// every band change. `true` ⇒ this band's cached layout was restored from `localStorage`;
+	/// every band change. `true` ⇒ this band's layout was restored from [`Config::store`];
 	/// `false` ⇒ nothing usable was cached and the grid has been reset — the host must place its
 	/// tiles (or load its own default). Called by the binding after every measure; it then invokes
 	/// the host's `on_band` hook, and only then [`set_panels`](Self::set_panels): a restored layout may
@@ -670,15 +679,20 @@ impl PackedState {
 		}
 		self.shown = Some(band);
 		self.reset();
-		let Some(key) = self.cfg.storage_key.as_ref().map(|k| format!("{k}-{band}")) else {
-			return Some(false);
+		let (json, key) = match &self.cfg.store {
+			None => return Some(false),
+			Some(Store::Local(k)) => {
+				let key = format!("{k}-{band}");
+				(persist::read(&key), format!("{key:?}"))
+			}
+			Some(Store::Host { read, .. }) => (read(band), format!("the host's {band}")),
 		};
-		let Some(json) = persist::read(&key) else { return Some(false) };
+		let Some(json) = json else { return Some(false) };
 		match serial::load(&json) {
 			// An empty payload parses fine and renders a blank dock, which reads as a broken app rather
 			// than as a cache to fall past — so it is a miss, like a corrupt one.
 			Ok(grid) if grid.cells.is_empty() && grid.floats.is_empty() => {
-				report(&format!("tilers: cached layout at {key:?} is empty; re-seeding"));
+				report(&format!("tilers: saved layout at {key} is empty; re-seeding"));
 				Some(false)
 			}
 			Ok(grid) => {
@@ -686,7 +700,7 @@ impl PackedState {
 				Some(true)
 			}
 			Err(e) => {
-				report(&format!("tilers: cached layout at {key:?} is unusable ({e:?}); re-seeding"));
+				report(&format!("tilers: saved layout at {key} is unusable ({e:?}); re-seeding"));
 				Some(false)
 			}
 		}
@@ -1214,6 +1228,12 @@ impl PackedState {
 		self.run(cmd)
 	}
 
+	/// The leaf bound under `id`, as its keys run it; whether it acted. Panics on an id bound to nothing now.
+	pub fn run_bound(&mut self, id: &str) -> bool {
+		let cmd = self.keys.command(id).unwrap_or_else(|| panic!("no key runs {id:?} now")).clone();
+		self.run(cmd)
+	}
+
 	/// Whether `cmd` acted. Commands that replace or drop cells wait out a gesture: `drag` and
 	/// `resize` address cells that would vanish under them.
 	fn run(&mut self, cmd: Command) -> bool {
@@ -1282,26 +1302,25 @@ impl PackedState {
 			}
 			Builtin::Cache => {
 				let band = self.band();
-				let k = self.cfg.storage_key.as_ref().expect("Cache resolves only with a storage key");
-				persist::write(&format!("{k}-{band}"), &self.save());
-				self.notify(format!("Layout cached in this browser ({band})"));
+				match self.cfg.store.clone().expect("Cache resolves only with a store") {
+					Store::Local(k) => {
+						persist::write(&format!("{k}-{band}"), &self.save());
+						self.notify(format!("Layout cached in this browser ({band})"));
+					}
+					Store::Host { write, .. } => {
+						let json = self.save();
+						after_key(move || write(band, json));
+					}
+				}
 				true
 			}
 			Builtin::Publish => {
-				if self.cfg.storage_key.is_some() {
+				if self.cfg.store.is_some() {
 					self.run(Command::Builtin(Builtin::Cache));
 				}
 				let hook = self.cfg.on_publish.clone().expect("Publish resolves only with on_publish");
 				let (band, json) = (self.band(), self.save());
-				// after this keydown releases the state, so the hook may `notify` back into it
-				#[cfg(target_arch = "wasm32")]
-				{
-					use wasm_bindgen::{JsCast, closure::Closure};
-					let run = Closure::once_into_js(move || hook(band, json));
-					web_sys::window().expect("a browser window").queue_microtask(run.unchecked_ref());
-				}
-				#[cfg(not(target_arch = "wasm32"))]
-				hook(band, json);
+				after_key(move || hook(band, json));
 				true
 			}
 		}
@@ -1619,6 +1638,18 @@ impl PackedState {
 	pub fn notice(&self) -> Option<Notice> {
 		self.notice.clone()
 	}
+}
+
+/// After the keydown releases the state, so a host's hook may `notify` back into it.
+fn after_key(f: impl FnOnce() + 'static) {
+	#[cfg(target_arch = "wasm32")]
+	{
+		use wasm_bindgen::{JsCast, closure::Closure};
+		let run = Closure::once_into_js(f);
+		web_sys::window().expect("a browser window").queue_microtask(run.unchecked_ref());
+	}
+	#[cfg(not(target_arch = "wasm32"))]
+	f();
 }
 
 impl Drop for PackedState {

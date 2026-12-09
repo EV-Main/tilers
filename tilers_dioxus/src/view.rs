@@ -147,6 +147,11 @@ impl PackedApi {
 	pub fn notify(&mut self, text: String) {
 		self.state.write().notify(text);
 	}
+
+	/// The leaf bound under `id` (`"cache"`, `"undo"`, …), as its keys run it: a host's own button. Panics on an unbound id.
+	pub fn run(&mut self, id: &str) {
+		self.state.write().run_bound(id);
+	}
 }
 
 /// Root of the packed layout. Owns the `Signal<PackedState>` (root-scope, so the [`PackedApi`] it
@@ -176,7 +181,7 @@ pub fn PackedArea(
 	let cfg = config.unwrap_or_default();
 	let scroll_x = cfg.scroll_x;
 	#[cfg(target_arch = "wasm32")]
-	let keys = cfg.keys;
+	let own_keys = matches!(cfg.keys, Keys::Own);
 	// Root-scope, not this scope: `PackedApi` is driven from outside `PackedArea`'s subtree, so the
 	// cell must outlive this component (this root component never unmounts).
 	let mut state = use_hook(move || Signal::new_in_scope(PackedState::new(cfg), ScopeId::ROOT));
@@ -209,7 +214,7 @@ pub fn PackedArea(
 		});
 		let mut state = state;
 		let blur = Closure::<dyn FnMut()>::new(move || state.write().cancel_chord());
-		if keys == Keys::Own {
+		if own_keys {
 			// Capture phase: fire before any descendant (Google Maps, Plotly, …) can `stopPropagation` a
 			// keydown on its way up to `window`, which would otherwise silence every bind.
 			window
@@ -251,7 +256,7 @@ pub fn PackedArea(
 		use wasm_bindgen::JsCast;
 		state.peek().hover(None);
 		let window = web_sys::window().expect("a browser window");
-		if keys == Keys::Own {
+		if own_keys {
 			window
 				.remove_event_listener_with_callback_and_bool("keydown", listeners.0.as_ref().unchecked_ref(), true)
 				.expect("remove keydown listener");
@@ -323,7 +328,7 @@ pub fn PackedArea(
 
 	#[cfg(target_arch = "wasm32")]
 	use_effect(move || {
-		if keys == Keys::Page {
+		if !own_keys {
 			state.read().page_escapes();
 		}
 	});
@@ -557,7 +562,7 @@ pub fn PackedArea(
 					el.add_event_listener_with_callback("pointerleave", listening.5.as_ref().unchecked_ref())
 						.expect("add pointerleave listener");
 					state.write().set_root(el.clone());
-					if keys == Keys::Page {
+					if !own_keys {
 						state.peek().join_page(
 							move |cmd| {
 								let mut state = state;

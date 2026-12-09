@@ -17,14 +17,14 @@ const compiled = (page, id) =>
 
 const boot = async (page, path = DOCK) => {
 	await page.goto(path)
-	await page.waitForFunction((n) => document.querySelectorAll('.tl-grafana-slot').length === n, PANELS, { timeout: 30_000 })
+	await page.waitForFunction((n) => document.querySelectorAll('.tl-slot').length === n, PANELS, { timeout: 30_000 })
 	// variables resolve, so titles carry `$deployment`'s value
 	await expect(page.locator('.tl-tab .tl-title').first()).toHaveText(/· AA$/)
 }
 
 const tab = (page, title) => page.locator('.tl-tab', { hasText: new RegExp(`^${title} ·`) })
 /** The overlay box holding panel `id`'s slot. */
-const overlay = (page, id) => page.locator(`.tl-render-overlay:has(> .tl-grafana-slot[data-panel="panel-${id}"])`)
+const overlay = (page, id) => page.locator(`.tl-render-overlay:has(> .tl-slot[data-panel="panel-${id}"])`)
 const geometry = (page) => page.$$eval('.tl-tile', (els) => els.map((e) => e.getAttribute('style')))
 
 /** Drag `from`'s tab onto `onto`'s header, joining them as tabs. */
@@ -42,7 +42,7 @@ test.beforeEach(async ({ page }) => await boot(page))
 test('every panel renders natively inside a tile', async ({ page }) => {
 	expect(await page.locator('.tl-tile').count()).toBe(PANELS)
 	await Promise.all(COMPILED.map((id) => compiled(page, id))) // a compile probes its slot past the tile
-	const inside = await page.$$eval('.tl-grafana-slot', (slots) => {
+	const inside = await page.$$eval('.tl-slot', (slots) => {
 		const tiles = [...document.querySelectorAll('.tl-tile')].map((t) => t.getBoundingClientRect())
 		return slots.map((s) => {
 			const r = s.getBoundingClientRect()
@@ -147,7 +147,7 @@ test('an idle dock does no work beyond a native dashboard', async ({ page }) => 
 					let longTasks = 0
 					const root = document.querySelector('.tl-packed')
 					const mo = root
-						? new MutationObserver((ms) => (mutations += ms.filter((m) => !m.target.closest?.('.tl-grafana-slot') && !m.target.parentElement?.closest('.tl-grafana-slot')).length))
+						? new MutationObserver((ms) => (mutations += ms.filter((m) => !m.target.closest?.('.tl-slot') && !m.target.parentElement?.closest('.tl-slot')).length))
 						: undefined
 					mo?.observe(root, { subtree: true, childList: true, attributes: true, characterData: true })
 					const po = new PerformanceObserver((l) => (longTasks += l.getEntries().length))
@@ -173,7 +173,7 @@ test('declared and compiled mins hold when the window halves', async ({ page }) 
 	const sizes = await Promise.all(COMPILED.map((id) => compiled(page, id)))
 	/** Px each clipping box in panel `id`'s slot clips, kept per element; `more` = boxes clipping past the first call's. */
 	const clip = (id) =>
-		page.$eval(`.tl-grafana-slot[data-panel="panel-${id}"]`, (s) => {
+		page.$eval(`.tl-slot[data-panel="panel-${id}"]`, (s) => {
 			const now = new Map()
 			for (const e of [s, ...s.querySelectorAll('*')]) {
 				const c = getComputedStyle(e)
@@ -189,7 +189,7 @@ test('declared and compiled mins hold when the window halves', async ({ page }) 
 		expect(await clip(id), `panel ${id} clips nothing at full size beyond its own widgets`).toEqual([])
 	}
 	await page.setViewportSize({ width: 1600, height: 500 })
-	const slotH = (id) => page.$eval(`.tl-grafana-slot[data-panel="panel-${id}"]`, (s) => s.clientHeight)
+	const slotH = (id) => page.$eval(`.tl-slot[data-panel="panel-${id}"]`, (s) => s.clientHeight)
 	const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize))
 	for (const [id, minHRem] of AUTHORED) {
 		await expect.poll(() => slotH(id), `panel ${id} keeps its ${minHRem}rem`).toBeGreaterThanOrEqual(minHRem * rem)
@@ -204,7 +204,7 @@ test('a second load takes compiled sizes from the cache, without flexing', async
 	const first = await Promise.all(COMPILED.map((id) => compiled(page, id)))
 	await page.addInitScript(() => {
 		window.tlFlexed = 0
-		new MutationObserver((ms) => (window.tlFlexed += ms.filter((m) => m.target.matches?.('.tl-grafana-slot')).length)).observe(document, {
+		new MutationObserver((ms) => (window.tlFlexed += ms.filter((m) => m.target.matches?.('.tl-slot')).length)).observe(document, {
 			subtree: true,
 			attributes: true,
 			attributeFilter: ['style'],

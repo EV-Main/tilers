@@ -18,7 +18,7 @@ mod css;
 #[cfg(target_arch = "wasm32")]
 mod page;
 mod persist;
-pub use config::{Band, Config, Keys};
+pub use config::{Band, Config, Keys, Store};
 pub use css::CSS;
 pub use model::{
 	Group, GroupId, PanelId,

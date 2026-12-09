@@ -151,6 +151,13 @@ impl PackedApi {
 	pub fn notify(&self, text: String) {
 		self.state.update(|s| s.notify(text));
 	}
+
+	/// The leaf bound under `id` (`"cache"`, `"undo"`, …), as its keys run it: a host's own button. Panics on an unbound id.
+	pub fn run(&self, id: &str) {
+		self.state.update(|s| {
+			s.run_bound(id);
+		});
+	}
 }
 
 /// Root of the packed layout. Owns the thread-local `RwSignal<PackedState>`, installs the window
@@ -175,7 +182,7 @@ pub fn PackedArea(
 	let cfg = config.unwrap_or_default();
 	let scroll_x = cfg.scroll_x;
 	#[cfg(target_arch = "wasm32")]
-	let keys = cfg.keys;
+	let own_keys = matches!(cfg.keys, Keys::Own);
 	let state = RwSignal::new_local(PackedState::new(cfg));
 	let api = PackedApi { state, panels };
 	let root = NodeRef::<leptos::html::Div>::new();
@@ -223,7 +230,7 @@ pub fn PackedArea(
 				el.add_event_listener_with_callback("pointerleave", (*out).as_ref().unchecked_ref())
 					.expect("add pointerleave listener");
 				state.update(|s| s.set_root(el.clone().into()));
-				if keys == Keys::Page {
+				if !own_keys {
 					state.with_untracked(|s| {
 						s.join_page(
 							move |cmd| {
@@ -329,7 +336,7 @@ pub fn PackedArea(
 		window
 			.add_event_listener_with_callback("dragend", dragend.as_ref().unchecked_ref())
 			.expect("add dragend listener");
-		if keys == Keys::Own {
+		if own_keys {
 			window
 				.add_event_listener_with_callback_and_bool("keydown", keydown.as_ref().unchecked_ref(), true)
 				.expect("add keydown listener");
@@ -344,7 +351,7 @@ pub fn PackedArea(
 			window
 				.remove_event_listener_with_callback("dragend", dragend.as_ref().unchecked_ref())
 				.expect("remove dragend listener");
-			if keys == Keys::Own {
+			if own_keys {
 				window
 					.remove_event_listener_with_callback_and_bool("keydown", keydown.as_ref().unchecked_ref(), true)
 					.expect("remove keydown listener");

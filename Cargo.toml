@@ -1,7 +1,7 @@
 cargo-features = ["codegen-backend"]
 
 [workspace]
-members = ["tilers", "tilers_core", "tilers_dioxus", "tilers_grafana", "tilers_leptos"]
+members = ["tilers", "tilers_core", "tilers_dioxus", "tilers_leptos", "tilers_react"]
 default-members = ["tilers_dioxus"]
 resolver = "3"
 

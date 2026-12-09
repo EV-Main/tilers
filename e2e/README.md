@@ -39,6 +39,12 @@ before.
   frame's width and height; nothing mounts
   before the parent's `host` answer; a published layout opens fresh, the browser's cache beats it;
   `leader S` posts `publish` only if allowed, and a `notify` reply shows in the toast; no flag, no messages.
+- `react.spec.mjs` — `@evinvest/tilers-react` through `tilers_react/example` (plain React cards, the host's server
+  played by sessionStorage): the seed is one tabbed tile matching its parent's box, a tall card scrolls in
+  the tile body, a saved layout handed back in after a reload is the same arrangement and reset is the seed,
+  a corrupt one is a console miss that leaves the host's copy, and `keys="page"` hands the page's keymap the
+  leader's commands as `ev:keymap` (running one by id saves) while `Alt+z` does nothing. Chromium only, as
+  its own project; `REACT_URL` points it at another host of the same example (a Next app, say).
 - `grafana-drag.spec.mjs` — a native drag from one panel's slot held over an inactive tab of another tile opens it, and
   that panel's content takes the drop.
 
@@ -47,6 +53,7 @@ before.
 ```sh
 nix run .#test -- e2e           # chromium + firefox against the insilico example, which it serves
 nix run .#test -- e2e-grafana   # the grafana project against `nix run .#dev -- grafana`, which it starts
+nix run .#test -- e2e-react     # the react project against tilers_react/example, which it builds and serves
 ```
 
 Both run nixpkgs' Playwright and its pinned browsers (`js.playwright` in `flake.nix`). Against any

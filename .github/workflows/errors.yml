@@ -237,6 +237,121 @@ jobs:
         name: Drop older lean nix caches
         run: gh cache list -R "$GITHUB_REPOSITORY" -L 100 --key "$FAMILY" --json id,key -q 'if any(.[]; .key == $ENV.KEY) then .[] | select(.key != $ENV.KEY) | .id else empty end' | xargs -r -n1 gh cache delete -R "$GITHUB_REPOSITORY"
     timeout-minutes: 90
+  e2e-react:
+    name: e2e-react
+    outputs:
+      prepare_seconds: ${{ steps.run.outputs['e2e-react_prepare_seconds'] }}
+      seconds: ${{ steps.run.outputs['e2e-react_seconds'] }}
+    permissions:
+      actions: write
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Lean cache setup
+        run: |
+          mkdir -p /tmp/nix-lean-cache
+          chmod 0777 /tmp/nix-lean-cache
+          printf '#!/bin/sh\nexport PATH=/nix/var/nix/profiles/default/bin:$PATH\necho $OUT_PATHS >> /tmp/nix-lean-cache/built\nnix copy --to "file:///tmp/nix-lean-cache?compression=zstd&parallel-compression=true" $OUT_PATHS || true\n' > /tmp/nix-lean-pbh.sh
+          chmod 0755 /tmp/nix-lean-pbh.sh
+        shell: bash
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+        with:
+          extra-conf: |
+            lazy-trees = true
+            extra-substituters = https://valeratrades.cachix.org file:///tmp/nix-lean-cache
+            extra-trusted-public-keys = valeratrades.cachix.org-1:gXVwhzO5YB+BaiEJYT48qZgzdaErGQew6xtZcz4Fo1Q=
+            post-build-hook = /tmp/nix-lean-pbh.sh
+            extra-trusted-substituters = file:///tmp/nix-lean-cache
+            require-sigs = false
+      - id: lean-restore
+        name: Restore lean nix cache
+        uses: actions/cache/restore@v5
+        with:
+          key: nix-lean3-particle-e2e-react-${{ runner.os }}-${{ hashFiles('flake.lock') }}-${{ hashFiles('**/*.nix') }}
+          path: /tmp/nix-lean-cache
+          restore-keys: |-
+            nix-lean3-particle-e2e-react-${{ runner.os }}-${{ hashFiles('flake.lock') }}-
+            nix-lean3-particle-e2e-react-${{ runner.os }}-
+      - id: eval-cache
+        name: Restore nix eval cache
+        uses: actions/cache/restore@v5
+        with:
+          key: nix-eval2-${{ runner.os }}-${{ hashFiles('flake.lock') }}
+          path: ~/.cache/nix
+      - id: particle-cache-0
+        name: Restore particle's cache
+        uses: actions/cache/restore@v5
+        with:
+          key: particles-errors-e2e-react-0-${{ runner.os }}-${{ hashFiles('flake.lock') }}-${{ hashFiles('**/package-lock.json') }}
+          path: ~/.npm
+          restore-keys: particles-errors-e2e-react-0-${{ runner.os }}-${{ hashFiles('flake.lock') }}-
+      - id: run
+        run: nix run .#test -- --severity errors e2e-react
+      - if: always() && github.ref_name == github.event.repository.default_branch && steps.particle-cache-0.outputs.cache-hit != 'true'
+        name: Save particle's cache
+        uses: actions/cache/save@v5
+        with:
+          key: ${{ steps.particle-cache-0.outputs.cache-primary-key }}
+          path: ~/.npm
+      - env:
+          FAMILY: particles-errors-e2e-react-0-${{ runner.os }}-
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.particle-cache-0.outputs.cache-primary-key }}
+        if: always() && github.ref_name == github.event.repository.default_branch && steps.particle-cache-0.outputs.cache-hit != 'true'
+        name: Drop particle's older caches
+        run: gh cache list -R "$GITHUB_REPOSITORY" -L 100 --key "$FAMILY" --json id,key -q 'if any(.[]; .key == $ENV.KEY) then .[] | select(.key != $ENV.KEY) | .id else empty end' | xargs -r -n1 gh cache delete -R "$GITHUB_REPOSITORY"
+      - if: always() && steps.eval-cache.outputs.cache-hit != 'true' && github.ref_name == github.event.repository.default_branch
+        name: Fetch the flake's inputs into the tarball cache
+        run: nix flake archive --store "$RUNNER_TEMP/inputs" --option substitute false > /dev/null && chmod -R u+w "$RUNNER_TEMP/inputs" && rm -rf "$RUNNER_TEMP/inputs"
+      - if: always() && steps.eval-cache.outputs.cache-hit != 'true' && github.ref_name == github.event.repository.default_branch
+        name: Save nix eval cache
+        uses: actions/cache/save@v5
+        with:
+          key: nix-eval2-${{ runner.os }}-${{ hashFiles('flake.lock') }}
+          path: ~/.cache/nix
+      - env:
+          FAMILY: nix-eval2-${{ runner.os }}-
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.eval-cache.outputs.cache-primary-key }}
+        if: always() && steps.eval-cache.outputs.cache-hit != 'true' && github.ref_name == github.event.repository.default_branch
+        name: Drop older nix eval caches
+        run: |
+          gh cache list -R "$GITHUB_REPOSITORY" -L 100 --key "$FAMILY" --json id,key -q 'if any(.[]; .key == $ENV.KEY) then .[] | select(.key != $ENV.KEY) | .id else empty end' | while read -r id; do
+            gh cache delete -R "$GITHUB_REPOSITORY" "$id" || ! gh cache list -R "$GITHUB_REPOSITORY" -L 100 --key "$FAMILY" --json id -q '.[].id' | grep -qx "$id"
+          done
+      - if: always() && github.ref_name == github.event.repository.default_branch && steps.lean-restore.outputs.cache-hit != 'true'
+        name: Prune lean nix cache to what this run used
+        run: |
+          cd /tmp/nix-lean-cache
+          shopt -s nullglob
+          narinfos=(*.narinfo)
+          ((${#narinfos[@]})) || exit 0
+          [ -e built ] || : > built
+          sed -n 's/^StorePath: //p' "${narinfos[@]}" | sort -u > /tmp/lean-all
+          tr -s ' ' '\n' < built | sed '/^$/d' | sort -u | comm -12 - /tmp/lean-all > /tmp/lean-built
+          xargs -r nix-store --check-validity --print-invalid < /tmp/lean-built | sort -u | comm -23 /tmp/lean-built - > /tmp/lean-keep
+          comm -23 /tmp/lean-all /tmp/lean-keep | while read -r p; do
+            n=$(basename "$p") && n=${n%%-*}.narinfo
+            echo "$n" && sed -n 's/^URL: //p' "$n"
+          done | sudo xargs -r rm -f
+          sudo rm -f built && cp /tmp/lean-keep built
+        shell: bash
+      - if: always() && github.ref_name == github.event.repository.default_branch && steps.lean-restore.outputs.cache-hit != 'true'
+        name: Save lean nix cache
+        uses: actions/cache/save@v5
+        with:
+          key: nix-lean3-particle-e2e-react-${{ runner.os }}-${{ hashFiles('flake.lock') }}-${{ hashFiles('**/*.nix') }}
+          path: /tmp/nix-lean-cache
+      - env:
+          FAMILY: nix-lean3-particle-e2e-react-${{ runner.os }}-
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.lean-restore.outputs.cache-primary-key }}
+        if: always() && github.ref_name == github.event.repository.default_branch && steps.lean-restore.outputs.cache-hit != 'true'
+        name: Drop older lean nix caches
+        run: gh cache list -R "$GITHUB_REPOSITORY" -L 100 --key "$FAMILY" --json id,key -q 'if any(.[]; .key == $ENV.KEY) then .[] | select(.key != $ENV.KEY) | .id else empty end' | xargs -r -n1 gh cache delete -R "$GITHUB_REPOSITORY"
+    timeout-minutes: 90
   pre_ci:
     if: startsWith(github.ref, 'refs/tags/v')
     uses: valeratrades/.github/.github/workflows/pre_ci.yml@main
@@ -246,13 +361,15 @@ jobs:
     needs:
       - e2e
       - e2e-grafana
+      - e2e-react
       - rust-tests
       - tilers_grafana-plugin-typecheck
+      - tilers_react-typecheck
     runs-on: ubuntu-latest
     steps:
       - env:
           NEEDS: ${{ toJSON(needs) }}
-          PARTICLES: '["rust-tests","tilers_grafana-plugin-typecheck","e2e","e2e-grafana"]'
+          PARTICLES: '["rust-tests","tilers_grafana-plugin-typecheck","tilers_react-typecheck","e2e","e2e-grafana","e2e-react"]'
           TIMED: '[{"key":"build","output":"prepare_seconds","particle":"rust-tests"},{"key":"test","output":"seconds","particle":"rust-tests"}]'
         name: Tally the particles
         run: |
@@ -618,6 +735,121 @@ jobs:
           path: /tmp/nix-lean-cache
       - env:
           FAMILY: nix-lean3-particle-tilers_grafana-plugin-typecheck-${{ runner.os }}-
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.lean-restore.outputs.cache-primary-key }}
+        if: always() && github.ref_name == github.event.repository.default_branch && steps.lean-restore.outputs.cache-hit != 'true'
+        name: Drop older lean nix caches
+        run: gh cache list -R "$GITHUB_REPOSITORY" -L 100 --key "$FAMILY" --json id,key -q 'if any(.[]; .key == $ENV.KEY) then .[] | select(.key != $ENV.KEY) | .id else empty end' | xargs -r -n1 gh cache delete -R "$GITHUB_REPOSITORY"
+    timeout-minutes: 90
+  tilers_react-typecheck:
+    name: tilers_react-typecheck
+    outputs:
+      prepare_seconds: ${{ steps.run.outputs['tilers_react-typecheck_prepare_seconds'] }}
+      seconds: ${{ steps.run.outputs['tilers_react-typecheck_seconds'] }}
+    permissions:
+      actions: write
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Lean cache setup
+        run: |
+          mkdir -p /tmp/nix-lean-cache
+          chmod 0777 /tmp/nix-lean-cache
+          printf '#!/bin/sh\nexport PATH=/nix/var/nix/profiles/default/bin:$PATH\necho $OUT_PATHS >> /tmp/nix-lean-cache/built\nnix copy --to "file:///tmp/nix-lean-cache?compression=zstd&parallel-compression=true" $OUT_PATHS || true\n' > /tmp/nix-lean-pbh.sh
+          chmod 0755 /tmp/nix-lean-pbh.sh
+        shell: bash
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+        with:
+          extra-conf: |
+            lazy-trees = true
+            extra-substituters = https://valeratrades.cachix.org file:///tmp/nix-lean-cache
+            extra-trusted-public-keys = valeratrades.cachix.org-1:gXVwhzO5YB+BaiEJYT48qZgzdaErGQew6xtZcz4Fo1Q=
+            post-build-hook = /tmp/nix-lean-pbh.sh
+            extra-trusted-substituters = file:///tmp/nix-lean-cache
+            require-sigs = false
+      - id: lean-restore
+        name: Restore lean nix cache
+        uses: actions/cache/restore@v5
+        with:
+          key: nix-lean3-particle-tilers_react-typecheck-${{ runner.os }}-${{ hashFiles('flake.lock') }}-${{ hashFiles('**/*.nix') }}
+          path: /tmp/nix-lean-cache
+          restore-keys: |-
+            nix-lean3-particle-tilers_react-typecheck-${{ runner.os }}-${{ hashFiles('flake.lock') }}-
+            nix-lean3-particle-tilers_react-typecheck-${{ runner.os }}-
+      - id: eval-cache
+        name: Restore nix eval cache
+        uses: actions/cache/restore@v5
+        with:
+          key: nix-eval2-${{ runner.os }}-${{ hashFiles('flake.lock') }}
+          path: ~/.cache/nix
+      - id: particle-cache-0
+        name: Restore particle's cache
+        uses: actions/cache/restore@v5
+        with:
+          key: particles-errors-tilers_react-typecheck-0-${{ runner.os }}-${{ hashFiles('flake.lock') }}-${{ hashFiles('**/package-lock.json') }}
+          path: ~/.npm
+          restore-keys: particles-errors-tilers_react-typecheck-0-${{ runner.os }}-${{ hashFiles('flake.lock') }}-
+      - id: run
+        run: nix run .#test -- --severity errors tilers_react-typecheck
+      - if: always() && github.ref_name == github.event.repository.default_branch && steps.particle-cache-0.outputs.cache-hit != 'true'
+        name: Save particle's cache
+        uses: actions/cache/save@v5
+        with:
+          key: ${{ steps.particle-cache-0.outputs.cache-primary-key }}
+          path: ~/.npm
+      - env:
+          FAMILY: particles-errors-tilers_react-typecheck-0-${{ runner.os }}-
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.particle-cache-0.outputs.cache-primary-key }}
+        if: always() && github.ref_name == github.event.repository.default_branch && steps.particle-cache-0.outputs.cache-hit != 'true'
+        name: Drop particle's older caches
+        run: gh cache list -R "$GITHUB_REPOSITORY" -L 100 --key "$FAMILY" --json id,key -q 'if any(.[]; .key == $ENV.KEY) then .[] | select(.key != $ENV.KEY) | .id else empty end' | xargs -r -n1 gh cache delete -R "$GITHUB_REPOSITORY"
+      - if: always() && steps.eval-cache.outputs.cache-hit != 'true' && github.ref_name == github.event.repository.default_branch
+        name: Fetch the flake's inputs into the tarball cache
+        run: nix flake archive --store "$RUNNER_TEMP/inputs" --option substitute false > /dev/null && chmod -R u+w "$RUNNER_TEMP/inputs" && rm -rf "$RUNNER_TEMP/inputs"
+      - if: always() && steps.eval-cache.outputs.cache-hit != 'true' && github.ref_name == github.event.repository.default_branch
+        name: Save nix eval cache
+        uses: actions/cache/save@v5
+        with:
+          key: nix-eval2-${{ runner.os }}-${{ hashFiles('flake.lock') }}
+          path: ~/.cache/nix
+      - env:
+          FAMILY: nix-eval2-${{ runner.os }}-
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.eval-cache.outputs.cache-primary-key }}
+        if: always() && steps.eval-cache.outputs.cache-hit != 'true' && github.ref_name == github.event.repository.default_branch
+        name: Drop older nix eval caches
+        run: |
+          gh cache list -R "$GITHUB_REPOSITORY" -L 100 --key "$FAMILY" --json id,key -q 'if any(.[]; .key == $ENV.KEY) then .[] | select(.key != $ENV.KEY) | .id else empty end' | while read -r id; do
+            gh cache delete -R "$GITHUB_REPOSITORY" "$id" || ! gh cache list -R "$GITHUB_REPOSITORY" -L 100 --key "$FAMILY" --json id -q '.[].id' | grep -qx "$id"
+          done
+      - if: always() && github.ref_name == github.event.repository.default_branch && steps.lean-restore.outputs.cache-hit != 'true'
+        name: Prune lean nix cache to what this run used
+        run: |
+          cd /tmp/nix-lean-cache
+          shopt -s nullglob
+          narinfos=(*.narinfo)
+          ((${#narinfos[@]})) || exit 0
+          [ -e built ] || : > built
+          sed -n 's/^StorePath: //p' "${narinfos[@]}" | sort -u > /tmp/lean-all
+          tr -s ' ' '\n' < built | sed '/^$/d' | sort -u | comm -12 - /tmp/lean-all > /tmp/lean-built
+          xargs -r nix-store --check-validity --print-invalid < /tmp/lean-built | sort -u | comm -23 /tmp/lean-built - > /tmp/lean-keep
+          comm -23 /tmp/lean-all /tmp/lean-keep | while read -r p; do
+            n=$(basename "$p") && n=${n%%-*}.narinfo
+            echo "$n" && sed -n 's/^URL: //p' "$n"
+          done | sudo xargs -r rm -f
+          sudo rm -f built && cp /tmp/lean-keep built
+        shell: bash
+      - if: always() && github.ref_name == github.event.repository.default_branch && steps.lean-restore.outputs.cache-hit != 'true'
+        name: Save lean nix cache
+        uses: actions/cache/save@v5
+        with:
+          key: nix-lean3-particle-tilers_react-typecheck-${{ runner.os }}-${{ hashFiles('flake.lock') }}-${{ hashFiles('**/*.nix') }}
+          path: /tmp/nix-lean-cache
+      - env:
+          FAMILY: nix-lean3-particle-tilers_react-typecheck-${{ runner.os }}-
           GH_TOKEN: ${{ github.token }}
           KEY: ${{ steps.lean-restore.outputs.cache-primary-key }}
         if: always() && github.ref_name == github.event.repository.default_branch && steps.lean-restore.outputs.cache-hit != 'true'

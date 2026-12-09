@@ -1,11 +1,12 @@
-//! [`Keys::Page`](crate::Keys::Page): of the docks on the page, the one answering the keys has its keymap in
-//! the page's, and Esc while it has something to close; the rest have none of it.
+//! [`Keys::Page`](crate::Keys::Page) / [`Keys::Host`](crate::Keys::Host): of the docks on the page, the one
+//! answering the keys has its keymap in the page's, and Esc while it has something to close; the rest have none of it.
 
-use std::{cell::RefCell, collections::BTreeMap};
+use std::{any::Any, cell::RefCell, collections::BTreeMap, rc::Rc};
 
-use ev_lib::keymap::page::{Leaf, PageBinding, bind};
+use crate::keys::{Binding, Leaf, Node};
 
-use crate::keys::Binding;
+/// Binds one binding into the page's keymap, until the guard it returns drops.
+pub(crate) type Bind = Rc<dyn Fn(Binding<Leaf>) -> Box<dyn Any>>;
 
 pub(crate) struct Dock {
 	/// Its root sits inside another dock: with no dock pressed yet, an outer one answers.
@@ -13,12 +14,31 @@ pub(crate) struct Dock {
 	pub keymap: Vec<Binding<Leaf>>,
 	pub escape: Binding<Leaf>,
 	pub escapes: bool,
+	pub bind: Bind,
 }
 
 struct Bound {
 	dock: u64,
-	keymap: Vec<PageBinding>,
-	escape: Option<PageBinding>,
+	keymap: Vec<Box<dyn Any>>,
+	escape: Option<Box<dyn Any>>,
+}
+
+/// [`Keys::Page`](crate::Keys::Page)'s: the Rust page's own keymap.
+pub(crate) fn ev_lib_page() -> Bind {
+	fn leaf(b: Binding<Leaf>) -> Binding<ev_lib::keymap::page::Leaf> {
+		let node = match b.node {
+			Node::Run { id, command: Leaf { label, run } } => Node::Run {
+				id,
+				command: ev_lib::keymap::page::Leaf::new(label, move || run()),
+			},
+			Node::Scope { label, children } => Node::Scope {
+				label,
+				children: children.into_iter().map(leaf).collect(),
+			},
+		};
+		Binding { on: b.on, node }
+	}
+	Rc::new(|b| Box::new(ev_lib::keymap::page::bind(leaf(b))))
 }
 
 thread_local! {
@@ -65,7 +85,10 @@ pub(crate) fn settle(owner: Option<u64>) {
 	let next = match (held, want) {
 		(Some(mut b), Some((dock, escapes))) if b.dock == dock => {
 			match (b.escape.is_some(), escapes) {
-				(false, true) => b.escape = Some(bind(DOCKS.with_borrow(|d| d[&dock].escape.clone()))),
+				(false, true) => {
+					let (bind, escape) = DOCKS.with_borrow(|d| (d[&dock].bind.clone(), d[&dock].escape.clone()));
+					b.escape = Some(bind(escape));
+				}
 				(true, false) => b.escape = None,
 				_ => {}
 			}
@@ -76,10 +99,10 @@ pub(crate) fn settle(owner: Option<u64>) {
 				drop((keymap, escape)); // before the next dock's are bound: the same chords would collide
 			}
 			want.map(|(dock, escapes)| {
-				let (keymap, escape) = DOCKS.with_borrow(|d| (d[&dock].keymap.clone(), d[&dock].escape.clone()));
+				let (keymap, escape, bind) = DOCKS.with_borrow(|d| (d[&dock].keymap.clone(), d[&dock].escape.clone(), d[&dock].bind.clone()));
 				Bound {
 					dock,
-					keymap: keymap.into_iter().map(bind).collect(),
+					keymap: keymap.into_iter().map(|b| bind(b)).collect(),
 					escape: escapes.then(|| bind(escape)),
 				}
 			})

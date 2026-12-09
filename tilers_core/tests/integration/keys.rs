@@ -4,7 +4,7 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use tilers_core::{
-	Config, Grip, Group, GroupId, MinSize, PackedState, PanelId, Step,
+	Band, Config, Grip, Group, GroupId, MinSize, PackedState, PanelId, Step, Store,
 	keys::{Binding, Chord, Command, HelpRow, KeyInput, KeyOutcome, Keymap, Node},
 	model::packed::PackedGrid,
 };
@@ -154,7 +154,7 @@ fn saving_tracks_what_the_host_wired() {
 	);
 
 	let cached = Config {
-		storage_key: Some("t".into()),
+		store: Some(Store::Local("t".into())),
 		..Default::default()
 	};
 	let (mut s, _) = edited(cached);
@@ -188,12 +188,54 @@ fn saving_tracks_what_the_host_wired() {
 	assert!(s.notice().is_none(), "no storage key: nothing cached, and a publish's outcome is the host's to say");
 
 	let (mut s, _) = edited(Config {
-		storage_key: Some("t".into()),
+		store: Some(Store::Local("t".into())),
 		..hooked
 	});
 	press(&mut s, seq("Alt+z S"));
 	assert!(s.notice().is_some(), "publishing caches first");
 	assert_eq!(got.borrow().len(), 2, "and still hands the layout to the host");
+}
+
+#[test]
+fn a_host_store_saves_and_restores_through_the_host() {
+	let saved: Rc<RefCell<HashMap<Band, String>>> = Rc::default();
+	let cfg = Config {
+		store: Some(Store::Host {
+			read: Rc::new({
+				let saved = saved.clone();
+				move |band| saved.borrow().get(&band).cloned()
+			}),
+			write: Rc::new({
+				let saved = saved.clone();
+				move |band, json| {
+					saved.borrow_mut().insert(band, json);
+				}
+			}),
+		}),
+		..Default::default()
+	};
+	let (mut s, _) = edited(cfg.clone());
+	assert!(press(&mut s, seq("Alt+z s"))[1].prevent_default);
+	assert_eq!(saved.borrow().get(&s.band()), Some(&s.save()), "leader s hands the host this band's layout");
+	assert!(s.notice().is_none(), "how a host's save went is the host's to say");
+
+	let enter = |cfg: Config| {
+		let mut fresh = PackedState::new(cfg);
+		let min = MinSize::Steps { w: Step(1), h: Step(1) };
+		fresh.set_panels((0..2).map(|i| (PanelId(format!("p{i}")), min)).collect());
+		fresh.set_measure((0.0, 0.0), (1600.0, 900.0), false);
+		let restored = fresh.take_band();
+		(fresh, restored)
+	};
+	let (fresh, restored) = enter(cfg.clone());
+	assert_eq!(restored, Some(true), "the host's saved layout is restored on entering its band");
+	assert_eq!(fresh.save(), s.save());
+
+	saved.borrow_mut().insert(s.band(), "{not a layout".into());
+	let (fresh, restored) = enter(cfg);
+	assert_eq!(restored, Some(false), "a corrupt saved layout is a miss");
+	assert!(fresh.grid().cells.is_empty(), "and left for the host to seed");
+	assert_eq!(saved.borrow().get(&s.band()).map(String::as_str), Some("{not a layout"), "never written over by the miss");
 }
 
 #[test]

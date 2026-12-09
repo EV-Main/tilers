@@ -29,7 +29,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 use market::{Market, xorshift};
-use tilers_dioxus::{Config, DockPanel, Group, GroupId, Keys, LockScope, LockToggle, MinSize, PackedApi, PackedArea, PanelId, Step, Tile};
+use tilers_dioxus::{Config, DockPanel, Group, GroupId, Keys, LockScope, LockToggle, MinSize, PackedApi, PackedArea, PanelId, Step, Store, Tile};
 
 /// The catalog of insilico-style windows. Each declares its title, default size, and a per-type
 /// [`MinSize`] (in whichever unit reads naturally).
@@ -195,7 +195,7 @@ fn seed_fresh(panels: Signal<Vec<DockPanel>>, counter: Signal<u64>, a: PackedApi
 /// visitors land on. This example just says what it would send.
 fn insilico_config(api: Signal<Option<PackedApi>>) -> Config {
 	Config {
-		storage_key: Some("insilico-layout".into()),
+		store: Some(Store::Local("insilico-layout".into())),
 		on_publish: Some(Rc::new(move |band, json: String| {
 			api()
 				.expect("publishing needs a dock")

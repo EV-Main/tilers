@@ -1,16 +1,15 @@
 import { css } from '@emotion/css';
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { GrafanaTheme2 } from '@grafana/data';
 import { GridPos } from '@grafana/schema';
 import { LazyLoader, SceneComponentProps, SceneObjectBase, SceneObjectState, VariableDependencyConfig, VizPanel } from '@grafana/scenes';
 import { ContextMenu, Menu, useStyles2 } from '@grafana/ui';
 
-import init, { Dock, mount, Seed, Unit } from '../wasm/tilers_grafana';
-import wasm from '../wasm/tilers_grafana_bg.wasm';
-import { cached, compile, Precompile } from './precompile';
+import { Dock, type DockHandle, type Panel } from '@evinvest/tilers-react';
+import { cached, compile, Precompile, Size } from './precompile';
 
-const ready = init({ module_or_path: wasm });
+/** Grafana's dashboard grid. */
+const GRID_COLUMNS = 24;
 
 /** What a panel's content needs, in rem (`0` = nothing beyond the chrome), or a size to compile. */
 export type DockSpec = { minWRem: number; minHRem: number } | { precompile: Precompile };
@@ -76,13 +75,11 @@ export class DockLayout extends SceneObjectBase<DockLayoutState> {
 function DockLayoutRenderer({ model }: SceneComponentProps<DockLayout>) {
   const { children, gridPos, dock: specs, storageKey, host, titles } = model.useState();
   const styles = useStyles2(getStyles);
-  const root = useRef<HTMLDivElement>(null);
   const pointer = useRef({ x: 0, y: 0 });
-  const [dock, setDock] = useState<Dock>();
-  const [slots, setSlots] = useState<ReadonlyMap<string, HTMLElement>>(new Map());
-  const dockRef = useRef<Dock>();
+  const dock = useRef<DockHandle>(null);
   const [answer, setAnswer] = useState<HostAnswer>();
-  const [menu, setMenu] = useState<{ gid: bigint; x: number; y: number }>();
+  const [menu, setMenu] = useState<{ tile: bigint; x: number; y: number; closed: VizPanel[] }>();
+  const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(new Map());
 
   useEffect(() => {
     if (!host) {
@@ -109,10 +106,10 @@ function DockLayoutRenderer({ model }: SceneComponentProps<DockLayout>) {
           if (typeof m.text !== 'string') {
             throw new Error(`tilers notify message: "text" must be a string, got ${JSON.stringify(m.text)}`);
           }
-          if (!dockRef.current) {
+          if (!dock.current) {
             throw new Error('tilers notify message: no dock is mounted to show it');
           }
-          dockRef.current.notify(m.text);
+          dock.current.notify(m.text);
           break;
         default:
           throw new Error(`tilers message: unknown kind ${JSON.stringify(m.tilers)}`);
@@ -126,110 +123,86 @@ function DockLayoutRenderer({ model }: SceneComponentProps<DockLayout>) {
     };
   }, [host]);
 
-  useEffect(() => {
-    if (host && !answer) {
-      return;
-    }
-    let live: Dock | undefined;
-    let gone = false;
-    ready.then(() => {
-      if (gone) {
-        return;
-      }
-      const seeds = children.map((p) => {
-        const g = gridPos[p.state.key!];
-        const spec = specs[p.state.key!];
-        const [min, unit] =
-          'precompile' in spec ? [cached(spec.precompile) ?? { w: 0, h: 0 }, Unit.Px] : [{ w: spec.minWRem, h: spec.minHRem }, Unit.Rem];
-        return new Seed(p.state.key!, p.state.title, g.x!, g.y!, g.w, g.h, min.w, min.h, unit);
-      });
-      live = mount(
-        root.current!,
-        seeds,
-        storageKey,
-        answer?.published ?? new Map(),
-        answer?.publish
-          ? (band: string, layout: string) => window.parent.postMessage({ tilers: 'publish', band, layout }, '*')
-          : undefined,
-        (id: string, el: HTMLElement) => setSlots((m) => new Map(m).set(id, el)),
-        (gid: bigint) => setMenu({ gid, ...pointer.current })
-      );
-      dockRef.current = live;
-      setDock(live);
-    });
-    return () => {
-      gone = true;
-      dockRef.current = undefined;
-      live?.unmount();
-    };
-  }, [children, gridPos, specs, storageKey, host, answer]);
-
-  useEffect(() => {
-    if (dock && titles.size) {
-      dock.set_titles(titles);
-    }
-  }, [dock, titles]);
-
   // A slot is the panel's for the dock's lifetime, so each precompile miss compiles once per mount.
   const compiling = useRef(new Map<string, AbortController>());
-  useEffect(() => {
-    if (!dock) {
-      return;
-    }
-    for (const p of children) {
-      const key = p.state.key!;
-      const spec = specs[key];
-      const slot = slots.get(key);
-      if (!('precompile' in spec) || !slot || compiling.current.has(key) || cached(spec.precompile)) {
-        continue;
-      }
-      const abort = new AbortController();
-      compiling.current.set(key, abort);
-      compile(spec.precompile, p, slot, abort.signal).then(
-        ({ w, h }) => dock.set_min(key, w, h),
-        (e) => {
-          if (!abort.signal.aborted) {
-            throw e;
-          }
-        }
-      );
-    }
-  }, [dock, children, specs, slots]);
   useEffect(() => {
     const live = compiling.current;
     return () => {
       live.forEach((a) => a.abort());
       live.clear();
     };
-  }, [dock]);
+  }, [children, gridPos, specs, storageKey, answer]);
+  const onSlot = (p: VizPanel, slot: HTMLElement) => {
+    const key = p.state.key!;
+    const spec = specs[key];
+    if (!('precompile' in spec) || compiling.current.has(key) || cached(spec.precompile)) {
+      return;
+    }
+    const abort = new AbortController();
+    compiling.current.set(key, abort);
+    compile(spec.precompile, p, slot, abort.signal).then(
+      (size) => setSizes((m) => new Map(m).set(key, size)),
+      (e) => {
+        if (!abort.signal.aborted) {
+          throw e;
+        }
+      }
+    );
+  };
 
-  const closed = menu && dock ? children.filter((p) => !dock.hosted().includes(p.state.key!)) : [];
+  const panels: Panel[] = children.map((p) => {
+    const key = p.state.key!;
+    const g = gridPos[key];
+    const spec = specs[key];
+    const min =
+      'precompile' in spec
+        ? { ...(sizes.get(key) ?? cached(spec.precompile) ?? { w: 0, h: 0 }), unit: 'px' as const }
+        : { w: spec.minWRem, h: spec.minHRem, unit: 'rem' as const };
+    return {
+      id: key,
+      title: titles.get(key) ?? p.state.title,
+      min,
+      at: { x: g.x!, y: g.y!, w: g.w, h: g.h },
+      content: (
+        // the dock's slot is this wrapper's parent: a precompile measures there
+        <div className={styles.fill} ref={(el) => el && onSlot(p, el.parentElement!)}>
+          <LazyLoader key={key} className={styles.fill}>
+            <p.Component model={p} />
+          </LazyLoader>
+        </div>
+      ),
+    };
+  });
   return (
     <div className={styles.wrap} onPointerDownCapture={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}>
-      <div ref={root} className={styles.root} />
-      {host && !answer && <div className={styles.waiting}>Waiting for the embedding page…</div>}
-      {children.map((p) => {
-        const slot = slots.get(p.state.key!);
-        return (
-          slot &&
-          createPortal(
-            <LazyLoader key={p.state.key!} className={styles.fill}>
-              <p.Component model={p} />
-            </LazyLoader>,
-            slot,
-            p.state.key
-          )
-        );
-      })}
-      {menu && dock && (
+      {host && !answer ? (
+        <div className={styles.waiting}>Waiting for the embedding page…</div>
+      ) : (
+        <div className={styles.root}>
+        <Dock
+          ref={dock}
+          panels={panels}
+          columns={GRID_COLUMNS}
+          store={{ key: storageKey }}
+          published={answer && Object.fromEntries(answer.published)}
+          onPublish={answer?.publish ? (band, layout) => window.parent.postMessage({ tilers: 'publish', band, layout }, '*') : undefined}
+          keys="own"
+          onAdd={(tile) => {
+            const hosted = dock.current!.hosted();
+            setMenu({ tile, ...pointer.current, closed: children.filter((p) => !hosted.includes(p.state.key!)) });
+          }}
+        />
+        </div>
+      )}
+      {menu && (
         <ContextMenu
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu(undefined)}
           renderMenuItems={() =>
-            closed.length ? (
-              closed.map((p) => (
-                <Menu.Item key={p.state.key} label={titles.get(p.state.key!)!} onClick={() => dock.add_tab(menu.gid, p.state.key!)} />
+            menu.closed.length ? (
+              menu.closed.map((p) => (
+                <Menu.Item key={p.state.key} label={titles.get(p.state.key!)!} onClick={() => dock.current!.add(menu.tile, p.state.key!)} />
               ))
             ) : (
               <Menu.Item label="Every panel is open" disabled />
@@ -254,7 +227,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
     '--tl-tab-active-fg': theme.colors.text.primary,
     '--tl-fg': theme.colors.text.secondary,
     '--tl-content-pad': '0',
-    '.tl-grafana-slot': { width: '100%', height: '100%' },
   }),
   root: css({ position: 'absolute', inset: 0 }),
   waiting: css({ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: theme.colors.text.secondary }),

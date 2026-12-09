@@ -7,6 +7,13 @@ pub use ev_lib::keymap::{Binding, Chord, HelpRow, Hint, HintRow, KeyInput, Node,
 
 use crate::state::PackedState;
 
+/// What a dock binds into a host's keymap ([`Keys::Host`](crate::Keys::Host)): a command's label, and running it on the dock.
+#[derive(Clone)]
+pub struct Leaf {
+	pub label: String,
+	pub run: Rc<dyn Fn()>,
+}
+
 /// A host-registered command: arbitrary code over the live layout. `Rc` (not `Box`) so
 /// [`Config`](crate::Config) stays `Clone` for a binding that hands it around by prop.
 pub type Action = Rc<dyn Fn(&mut PackedState)>;
@@ -53,7 +60,7 @@ pub enum Builtin {
 	Float,
 	Inspect,
 	Help,
-	/// Write this band's layout to `localStorage`. Unbound without [`Config::storage_key`](crate::Config::storage_key).
+	/// Save this band's layout to [`Config::store`](crate::Config::store), which unbinds it when `None`.
 	Cache,
 	/// [`Cache`](Self::Cache) when it is bound, then hand this band's layout to
 	/// [`Config::on_publish`](crate::Config::on_publish), which unbinds it when `None`.
@@ -70,8 +77,8 @@ impl Builtin {
 			Self::Maximize => "Maximize pane",
 			Self::Inspect => "Inspect pane",
 			Self::Help => "Keybinds",
-			Self::Cache => "Cache layout",
-			Self::Publish => "Cache and publish layout",
+			Self::Cache => "Save layout",
+			Self::Publish => "Save and publish layout",
 		}
 	}
 }

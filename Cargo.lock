@@ -4270,25 +4270,25 @@ dependencies = [
 ]
 
 [[package]]
-name = "tilers_grafana"
-version = "0.2.0"
-dependencies = [
- "console_error_panic_hook",
- "js-sys",
- "leptos",
- "send_wrapper",
- "tilers_leptos",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
 name = "tilers_leptos"
 version = "0.7.0"
 dependencies = [
  "leptos",
  "send_wrapper",
  "tilers_core",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "tilers_react"
+version = "0.1.0"
+dependencies = [
+ "console_error_panic_hook",
+ "js-sys",
+ "leptos",
+ "send_wrapper",
+ "tilers_leptos",
  "wasm-bindgen",
  "web-sys",
 ]

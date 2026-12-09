@@ -1,18 +1,52 @@
 //! Host-supplied configuration for the packed layout, passed once into
 //! [`PackedState`](crate::PackedState).
 
-use std::rc::Rc;
+use std::{any::Any, rc::Rc};
 
-use crate::keys::Keymap;
+use crate::keys::{Binding, Keymap, Leaf};
 
 /// What hears the keyboard.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone)]
 pub enum Keys {
 	/// A `window` listener of the dock's own, with its own which-key popup.
 	Own,
 	/// The page's keymap (`ev_lib::keymap::page`), shared with the host and whatever else binds there:
 	/// a key is acted on once, and the page's which-key popup (the host's) shows the leader's scope.
 	Page,
+	/// The page's keymap is the host's own (a TS `KeymapProvider`): as with [`Page`](Self::Page), only the
+	/// answering dock's bindings are bound, each handed to this sink and bound until the guard it returns drops.
+	Host(Rc<dyn Fn(Binding<Leaf>) -> Box<dyn Any>>),
+}
+
+/// Compared by variant: closures have no identity.
+impl PartialEq for Keys {
+	fn eq(&self, other: &Self) -> bool {
+		std::mem::discriminant(self) == std::mem::discriminant(other)
+	}
+}
+
+/// Where a band's layout is saved on `leader s` and restored from on entering the band.
+#[derive(Clone)]
+pub enum Store {
+	/// `localStorage`, under `<key>-<band>`.
+	Local(String),
+	/// The host's (its server, per account): `read` answers from what it fetched before mount, `write` is
+	/// handed the band's layout JSON after the keydown, the host reporting the outcome with `notify`.
+	Host {
+		read: Rc<dyn Fn(Band) -> Option<String>>,
+		write: Rc<dyn Fn(Band, String)>,
+	},
+}
+
+/// `Local` by its key, `Host` by variant: closures have no identity.
+impl PartialEq for Store {
+	fn eq(&self, other: &Self) -> bool {
+		match (self, other) {
+			(Self::Local(a), Self::Local(b)) => a == b,
+			(Self::Host { .. }, Self::Host { .. }) => true,
+			_ => false,
+		}
+	}
 }
 
 #[derive(Clone)]
@@ -29,9 +63,9 @@ pub struct Config {
 	/// its bottom, and a deeper one scrolls at this length. Panel mins resolve against it. The default is
 	/// the title bar's, and ≈ a square step on a desktop-wide container.
 	pub row_h_rem: f64 = 2.0,
-	/// `localStorage` namespace for the built-in seed cache; the [`Band`] is appended. `None` ⇒ no
-	/// client cache at all, and every band entry reports a miss for the host to seed.
-	pub storage_key: Option<String> = None,
+	/// Where `leader s` saves a band's layout and its entry restores it from. `None` ⇒ nothing is saved, and
+	/// every band entry reports a miss for the host to seed.
+	pub store: Option<Store> = None,
 	/// [`Publish`](crate::keys::Builtin::Publish): the host persists the band's layout JSON wherever it
 	/// wants, to become the default fresh clients start from, and reports the outcome with `notify`.
 	/// `None` ⇒ unbound, since the framework has nowhere to put a published layout on its own.
@@ -57,11 +91,11 @@ impl Default for Config {
 }
 
 impl Config {
-	/// Whether `command` is bound at all: caching wants somewhere to cache, publishing a publisher.
+	/// Whether `command` is bound at all: saving wants a store, publishing a publisher.
 	pub(crate) fn binds(&self, command: &crate::keys::Command) -> bool {
 		use crate::keys::{Builtin, Command};
 		match command {
-			Command::Builtin(Builtin::Cache) => self.storage_key.is_some(),
+			Command::Builtin(Builtin::Cache) => self.store.is_some(),
 			Command::Builtin(Builtin::Publish) => self.on_publish.is_some(),
 			_ => true,
 		}
@@ -76,7 +110,7 @@ impl PartialEq for Config {
 			&& self.keys == other.keys
 			&& self.steps == other.steps
 			&& self.row_h_rem == other.row_h_rem
-			&& self.storage_key == other.storage_key
+			&& self.store == other.store
 			&& self.on_publish.is_some() == other.on_publish.is_some()
 			&& self.title_h_rem == other.title_h_rem
 			&& self.scroll_x == other.scroll_x

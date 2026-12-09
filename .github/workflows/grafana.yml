@@ -40,14 +40,20 @@ jobs:
       - name: Build wasm
         working-directory: .
         run: |
-          cargo build --release -p tilers_grafana --target wasm32-unknown-unknown
-          wasm-bindgen --target web --out-dir tilers_grafana/plugin/src/wasm target/wasm32-unknown-unknown/release/tilers_grafana.wasm
-          wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int -o tilers_grafana/plugin/src/wasm/tilers_grafana_bg.wasm tilers_grafana/plugin/src/wasm/tilers_grafana_bg.wasm
+          cargo build --release -p tilers_react --target wasm32-unknown-unknown
+          wasm-bindgen --target web --out-dir tilers_react/src/wasm target/wasm32-unknown-unknown/release/tilers_react.wasm
+          wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int -o tilers_react/src/wasm/tilers_react_bg.wasm tilers_react/src/wasm/tilers_react_bg.wasm
       - uses: actions/setup-node@v4
         with:
           node-version-file: tilers_grafana/plugin/.nvmrc
           cache: npm
-          cache-dependency-path: tilers_grafana/plugin/package-lock.json
+          cache-dependency-path: |
+            tilers_react/package-lock.json
+            tilers_grafana/plugin/package-lock.json
+      # the plugin installs it as a copy of what it ships (`file:`, install-links)
+      - name: Build @evinvest/tilers-react
+        working-directory: tilers_react
+        run: npm ci && npm run build
       - run: npm ci
       - run: npm run typecheck && npm run lint && npm run build
       - name: Zip

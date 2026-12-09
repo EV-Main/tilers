@@ -31,11 +31,11 @@ const frame = async (page, src, cfg = {}) => {
 const received = (page) => page.evaluate(() => window.received)
 const tiles = (f) => f.locator('.tl-tile')
 const seeded = async (f) => {
-	await expect(f.locator('.tl-grafana-slot')).toHaveCount(4, { timeout: 30_000 })
+	await expect(f.locator('.tl-slot')).toHaveCount(4, { timeout: 30_000 })
 	await expect(tiles(f)).toHaveCount(3)
 }
 const tab = (f, title) => f.locator('.tl-tab', { has: f.locator('.tl-title', { hasText: new RegExp(`^${title}$`) }) })
-const overlay = (f, id) => f.locator(`.tl-render-overlay:has(> .tl-grafana-slot[data-panel="panel-${id}"])`)
+const overlay = (f, id) => f.locator(`.tl-render-overlay:has(> .tl-slot[data-panel="panel-${id}"])`)
 /** Keys go to the frame once something inside it has focus. */
 const chord = async (page, f, ...keys) => {
 	await f.locator('.tl-header').first().click()
@@ -47,7 +47,7 @@ const layoutOf = async (browser) => {
 	const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1600, height: 1000 } })
 	const page = await ctx.newPage()
 	await page.goto(DOCK)
-	await expect(page.locator('.tl-grafana-slot')).toHaveCount(4, { timeout: 30_000 })
+	await expect(page.locator('.tl-slot')).toHaveCount(4, { timeout: 30_000 })
 	const src = await tab(page, 'Alpha').boundingBox()
 	const dst = await tab(page, 'Gamma').boundingBox()
 	await page.mouse.move(src.x + src.width / 2, src.y + src.height / 2)
@@ -65,7 +65,7 @@ const layoutOf = async (browser) => {
 
 test('panels sharing a gridPos open as the tabs of one tile, the first active', async ({ page }) => {
 	await page.goto(DOCK)
-	await expect(page.locator('.tl-grafana-slot')).toHaveCount(4, { timeout: 30_000 })
+	await expect(page.locator('.tl-slot')).toHaveCount(4, { timeout: 30_000 })
 	await expect(page.locator('.tl-tile')).toHaveCount(3)
 	const shared = page.locator('.tl-header', { has: tab(page, 'Beta') })
 	await expect(shared.locator('.tl-tab .tl-title')).toHaveText(['Beta', 'Gamma'])
@@ -103,7 +103,7 @@ test('nothing mounts before the parent answers; an empty answer seeds', async ({
 test('a fresh browser opens the published layout', async ({ page, browser }) => {
 	const layout = await layoutOf(browser)
 	const f = await frame(page, `${DOCK}?_tilers.host`, { onReady: HOST({ xl: layout }) })
-	await expect(f.locator('.tl-grafana-slot')).toHaveCount(4, { timeout: 30_000 })
+	await expect(f.locator('.tl-slot')).toHaveCount(4, { timeout: 30_000 })
 	await expect(tiles(f)).toHaveCount(2)
 	await expect(f.locator('.tl-tab .tl-title')).toHaveText(['Beta', 'Gamma', 'Alpha', 'Delta'])
 })

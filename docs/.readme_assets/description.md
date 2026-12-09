@@ -1,6 +1,6 @@
 🌐 **[Live demo](https://@@OWNER@@.github.io/tilers/)** — no setup, runs in the browser.
 
-A tiling/docking layout for [Dioxus](https://dioxuslabs.com/) and [Leptos](https://leptos.dev/) — the IDE/trading-terminal kind: panes split, resize, tab together, float, and maximize, with the arrangement cached per screen size and restored on reload.
+A tiling/docking layout for [Dioxus](https://dioxuslabs.com/), [Leptos](https://leptos.dev/) and React — the IDE/trading-terminal kind: panes split, resize, tab together, float, and maximize, with the arrangement cached per screen size and restored on reload.
 
 ![fuzz trace, seed 172](docs/.readme_assets/assets/fuzz.svg)
 

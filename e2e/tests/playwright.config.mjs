@@ -12,8 +12,14 @@ export default defineConfig({
 	testDir: '.',
 	use: { baseURL: process.env.TILERS_URL ?? 'http://127.0.0.1:8111/' },
 	projects: [
-		{ name: 'chromium', testIgnore: 'grafana*.spec.mjs', use: { ...devices['Desktop Chrome'] } },
-		{ name: 'firefox', testIgnore: 'grafana*.spec.mjs', use: { ...devices['Desktop Firefox'] } },
+		{ name: 'chromium', testIgnore: ['grafana*.spec.mjs', 'react.spec.mjs'], use: { ...devices['Desktop Chrome'] } },
+		{ name: 'firefox', testIgnore: ['grafana*.spec.mjs', 'react.spec.mjs'], use: { ...devices['Desktop Firefox'] } },
+		// `tilers_react/example`, served from `tilers_react/`
+		{
+			name: 'react',
+			testMatch: 'react.spec.mjs',
+			use: { ...devices['Desktop Chrome'], viewport: { width: 1600, height: 1000 }, baseURL: process.env.REACT_URL ?? 'http://127.0.0.1:8113/example/' },
+		},
 		// `nix run .#dev -- grafana`
 		{
 			name: 'grafana',

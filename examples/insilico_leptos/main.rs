@@ -39,7 +39,7 @@ fn make_panel(kind: &str, n: u64) -> DockPanel {
 }
 
 /// Seed a small starting spread through the shared [`PackedApi`], on entry into each band. This
-/// smoke sets no `storage_key`, so every band arrives fresh and re-seeds from scratch.
+/// smoke sets no `store`, so every band arrives fresh and re-seeds from scratch.
 fn seed(api: PackedApi, panels: RwSignal<Vec<DockPanel>>) {
 	panels.update(|v| v.clear());
 	for (i, kind) in ["Chart", "Order Book", "Trades", "Console"].iter().enumerate() {
