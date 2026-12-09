@@ -58,17 +58,10 @@ impl Seed {
 
 	//#[codestyle::skip(swappable-args)]
 	pub fn at(mut self, x: u32, y: u32, w: u32, h: u32) -> Self {
-		assert!(w >= 1 && h >= 1, "rect of {:?} is empty: x={x} y={y} w={w} h={h}", self.id);
+		assert!(w >= 1, "rect of {:?} is empty: x={x} y={y} w={w} h={h}", self.id);
+		assert!(h >= 1, "rect of {:?} is empty: x={x} y={y} w={w} h={h}", self.id);
 		self.at = Some((x, y, w, h));
 		self
-	}
-}
-
-fn min(id: &str, w: f64, h: f64, unit: Unit) -> MinSize {
-	assert!(w >= 0.0 && h >= 0.0, "min of {id:?} is negative: {w}x{h}");
-	match unit {
-		Unit::Px => MinSize::Px { w, h },
-		Unit::Rem => MinSize::Rem { w, h },
 	}
 }
 
@@ -174,7 +167,8 @@ pub fn mount(
 ) -> Dock {
 	console_error_panic_hook::set_once();
 	let known: HashSet<PanelId> = seeds.iter().map(|s| s.id.clone()).collect();
-	assert!(!seeds.is_empty() && known.len() == seeds.len(), "a dock needs panels, each with its own id");
+	assert!(!seeds.is_empty(), "a dock needs panels, each with its own id");
+	assert!(known.len() == seeds.len(), "a dock needs panels, each with its own id");
 	match columns {
 		Some(columns) => {
 			for s in &seeds {
@@ -279,6 +273,16 @@ pub fn mount(
 		columns,
 		view,
 		owner,
+	}
+}
+
+//#[codestyle::skip(swappable-args)]
+fn min(id: &str, w: f64, h: f64, unit: Unit) -> MinSize {
+	assert!(w >= 0.0, "min of {id:?} is negative: {w}x{h}");
+	assert!(h >= 0.0, "min of {id:?} is negative: {w}x{h}");
+	match unit {
+		Unit::Px => MinSize::Px { w, h },
+		Unit::Rem => MinSize::Rem { w, h },
 	}
 }
 
@@ -393,7 +397,8 @@ fn slot(seed: &Seed, on_slot: &SendWrapper<Function>) -> DockPanel {
 					style="width:100%;height:100%;overflow:auto"
 					node_ref=node
 				></div>
-			}.into_any()
+			}
+			.into_any()
 		}),
 		..
 	}

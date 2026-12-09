@@ -1640,38 +1640,6 @@ impl PackedState {
 	}
 }
 
-/// After the keydown releases the state, so a host's hook may `notify` back into it.
-fn after_key(f: impl FnOnce() + 'static) {
-	#[cfg(target_arch = "wasm32")]
-	{
-		use wasm_bindgen::{JsCast, closure::Closure};
-		let run = Closure::once_into_js(f);
-		web_sys::window().expect("a browser window").queue_microtask(run.unchecked_ref());
-	}
-	#[cfg(not(target_arch = "wasm32"))]
-	f();
-}
-
-impl Drop for PackedState {
-	fn drop(&mut self) {
-		KEYS_OWNER.with(|o| {
-			if o.get() == Some(self.instance) {
-				o.set(None);
-			}
-		});
-		#[cfg(target_arch = "wasm32")]
-		crate::page::leave(self.instance, KEYS_OWNER.with(|o| o.get()));
-		self.hover(None);
-	}
-}
-
-thread_local! {
-	static INSTANCES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-	/// The dock a pointer last pressed in, innermost first; `None` until a press, or once it is dropped.
-	static KEYS_OWNER: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
-	static HOVERED: RefCell<Option<Hovered>> = const { RefCell::new(None) };
-}
-
 /// A toast. `seq` keys its element, so a repeat remounts it and replays the fade.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Notice {
@@ -1705,6 +1673,7 @@ pub struct Tab {
 	pub title: String,
 	pub active: bool,
 }
+
 /// A panel's slot in the content overlay: its inline style and host group.
 pub struct ContentSlot {
 	pub style: String,
@@ -1818,6 +1787,38 @@ pub fn tile_at(e: &web_sys::Event) -> Option<GroupId> {
 	let dock = tile.closest(".tl-packed").expect("a constant, valid selector");
 	let id = tile.get_attribute("data-tile").expect("selected by it");
 	(dock == Some(el(e.current_target()))).then(|| GroupId(id.parse().expect("bindings write a group id")))
+}
+
+/// After the keydown releases the state, so a host's hook may `notify` back into it.
+fn after_key(f: impl FnOnce() + 'static) {
+	#[cfg(target_arch = "wasm32")]
+	{
+		use wasm_bindgen::{JsCast, closure::Closure};
+		let run = Closure::once_into_js(f);
+		web_sys::window().expect("a browser window").queue_microtask(run.unchecked_ref());
+	}
+	#[cfg(not(target_arch = "wasm32"))]
+	f();
+}
+
+impl Drop for PackedState {
+	fn drop(&mut self) {
+		KEYS_OWNER.with(|o| {
+			if o.get() == Some(self.instance) {
+				o.set(None);
+			}
+		});
+		#[cfg(target_arch = "wasm32")]
+		crate::page::leave(self.instance, KEYS_OWNER.with(|o| o.get()));
+		self.hover(None);
+	}
+}
+
+thread_local! {
+	static INSTANCES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+	/// The dock a pointer last pressed in, innermost first; `None` until a press, or once it is dropped.
+	static KEYS_OWNER: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+	static HOVERED: RefCell<Option<Hovered>> = const { RefCell::new(None) };
 }
 
 /// The tile under the pointer, of nested docks the innermost's (see [`PackedState::hover`]).

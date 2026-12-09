@@ -7,18 +7,18 @@ pub use ev_lib::keymap::{Binding, Chord, HelpRow, Hint, HintRow, KeyInput, Node,
 
 use crate::state::PackedState;
 
+/// A host-registered command: arbitrary code over the live layout. `Rc` (not `Box`) so
+/// [`Config`](crate::Config) stays `Clone` for a binding that hands it around by prop.
+pub type Action = Rc<dyn Fn(&mut PackedState)>;
+
+pub type Keymap = ev_lib::keymap::Keymap<Command>;
+
 /// What a dock binds into a host's keymap ([`Keys::Host`](crate::Keys::Host)): a command's label, and running it on the dock.
 #[derive(Clone)]
 pub struct Leaf {
 	pub label: String,
 	pub run: Rc<dyn Fn()>,
 }
-
-/// A host-registered command: arbitrary code over the live layout. `Rc` (not `Box`) so
-/// [`Config`](crate::Config) stays `Clone` for a binding that hands it around by prop.
-pub type Action = Rc<dyn Fn(&mut PackedState)>;
-
-pub type Keymap = ev_lib::keymap::Keymap<Command>;
 
 #[derive(Clone)]
 #[non_exhaustive]
