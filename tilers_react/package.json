@@ -1,6 +1,6 @@
 {
   "name": "@evinvest/tilers-react",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "tilers for React: a tiling/docking layout whose panels are React elements, laid out by the tilers wasm engine.",
   "license": "BlueOak-1.0.0",
   "repository": {
@@ -26,14 +26,14 @@
     "example": "esbuild example/main.tsx --bundle --format=esm --jsx=automatic --alias:@evinvest/tilers-react=./src/index.tsx --outdir=example/dist && cp src/wasm/tilers_react_bg.wasm example/dist/"
   },
   "dependencies": {
-    "@evinvest/mfe": "^0.6.0"
+    "@evinvest/mfe": "^0.7.0"
   },
   "peerDependencies": {
     "react": "^18 || ^19",
     "react-dom": "^18 || ^19"
   },
   "devDependencies": {
-    "@evinvest/keymap": "^0.1.0",
+    "@evinvest/keymap": "^0.2.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "esbuild": "^0.25.0",
