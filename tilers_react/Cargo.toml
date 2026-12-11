@@ -1,6 +1,6 @@
 [package]
 name = "tilers_react"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "The wasm half of @evinvest/tilers-react: a tilers dock with one bare slot per panel, which the React side portals content into."
 license = "BlueOak-1.0.0"
