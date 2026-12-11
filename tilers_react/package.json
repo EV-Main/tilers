@@ -1,6 +1,6 @@
 {
   "name": "@evinvest/tilers-react",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "tilers for React: a tiling/docking layout whose panels are React elements, laid out by the tilers wasm engine.",
   "license": "BlueOak-1.0.0",
   "repository": {
