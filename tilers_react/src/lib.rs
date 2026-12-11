@@ -339,7 +339,7 @@ impl Drop for Bound {
 	}
 }
 
-/// As `@evinvest/keymap` spells one: `{ on: { other, mac }, id, run: { label, run } }` or `{ on, label, children }`.
+/// As `@evinvest/keymap` spells one: `{ on: { other, mac }, id, run: { label, run } }` or `{ on, label, children }` or `{ on, also }`.
 fn js_binding(b: Binding<Leaf>, held: &mut Vec<Closure<dyn Fn()>>) -> Object {
 	let set = |o: &Object, k: &str, v: &JsValue| {
 		Reflect::set(o, &JsValue::from_str(k), v).expect("a plain object takes any key");
@@ -371,6 +371,7 @@ fn js_binding(b: Binding<Leaf>, held: &mut Vec<Closure<dyn Fn()>>) -> Object {
 			set(&out, "label", &JsValue::from_str(&label));
 			set(&out, "children", &children.into_iter().map(|c| js_binding(c, held)).collect::<Array>());
 		}
+		Node::Also { id } => set(&out, "also", &JsValue::from_str(&id)),
 	}
 	out
 }

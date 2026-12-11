@@ -167,7 +167,14 @@ impl PackedState {
 			crate::Keys::Page => crate::page::ev_lib_page(),
 			crate::Keys::Host(sink) => sink.clone(),
 		};
-		fn leaves(bs: &[Binding<Command>], cfg: &Config, run: &Rc<dyn Fn(Command)>) -> Vec<Binding<Leaf>> {
+		fn leaf<'a>(bs: &'a [Binding<Command>], id: &str) -> Option<&'a Command> {
+			bs.iter().find_map(|b| match &b.node {
+				Node::Run { id: i, command } if i == id => Some(command),
+				Node::Scope { children, .. } => leaf(children, id),
+				_ => None,
+			})
+		}
+		fn leaves(bs: &[Binding<Command>], layer: &[Binding<Command>], cfg: &Config, run: &Rc<dyn Fn(Command)>) -> Vec<Binding<Leaf>> {
 			bs.iter()
 				.filter_map(|b| {
 					let node = match &b.node {
@@ -182,7 +189,9 @@ impl PackedState {
 								},
 							},
 						},
-						Node::Scope { label, children } => match leaves(children, cfg, run) {
+						Node::Also { id } if !cfg.binds(leaf(layer, id).unwrap_or_else(|| panic!("{id:?} names no leaf of its layer"))) => return None,
+						Node::Also { id } => Node::Also { id: id.clone() },
+						Node::Scope { label, children } => match leaves(children, layer, cfg, run) {
 							c if c.is_empty() => return None,
 							children => Node::Scope { label: label.clone(), children },
 						},
@@ -195,7 +204,7 @@ impl PackedState {
 		let run: Rc<dyn Fn(Command)> = Rc::new(run);
 		let dock = crate::page::Dock {
 			nested: self.nested,
-			keymap: leaves(root, &self.cfg, &run),
+			keymap: leaves(root, root, &self.cfg, &run),
 			escape: Binding {
 				on: Chord { key: "Escape", .. }.into(),
 				node: Node::Run {

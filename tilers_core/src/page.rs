@@ -35,6 +35,7 @@ pub(crate) fn ev_lib_page() -> Bind {
 				label,
 				children: children.into_iter().map(leaf).collect(),
 			},
+			Node::Also { id } => Node::Also { id },
 		};
 		Binding { on: b.on, node }
 	}
