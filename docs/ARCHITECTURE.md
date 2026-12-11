@@ -22,7 +22,8 @@ binding is a few hundred lines of glue holding exactly one reactive cell.
 Content is the other half: one absolutely-positioned wrapper **per panel** in a stable
 id-keyed list, positioned over its tile's measured box. That overlay is why a panel
 keeps its component instance (and inner JS state, e.g. a live map) while being dragged
-across the grid.
+across the grid. A wrapper holds its content only while the panel is `shown` (`ContentSlot::shown`), or
+always if the panel declares `Hidden::Keep` (`DockPanel::hidden`, beside its `min`).
 
 ```mermaid
 flowchart LR
@@ -136,6 +137,10 @@ host-saved) → host default → host built-in seed.
   horizontal grip never changes a height: a tile's `y` moves only by settling.
 - The content overlay's render order is **independent of layout** — never reorder it, or
   instances remount and stateful panels (maps, scroll, focus) reset.
+- Shown content is never remounted by a gesture: a panel shown in the committed grid or the drag's
+  preview is `shown`, and being carried by the ghost doesn't hide it. Hidden content (an inactive tab,
+  under a maximized tile, not hosted) is mounted only if its panel declares `Hidden::Keep`; which one is
+  the panel's to say, with no default.
 - Floats are groups above the grid, never cells, so "cells never overlap" says nothing about them and
   nothing about them reaches `pack`/`settle`/`refit`. A float's rect is in least steps from the *view's*
   corner; its clamp into the view is derived at render, never stored, and a gesture on it holds the

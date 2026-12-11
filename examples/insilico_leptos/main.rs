@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use leptos::prelude::*;
-use tilers_leptos::{Config, DockPanel, Group, LockScope, LockToggle, MinSize, PackedApi, PackedArea, PanelId, Step};
+use tilers_leptos::{Config, DockPanel, Group, Hidden, LockScope, LockToggle, MinSize, PackedApi, PackedArea, PanelId, Step};
 
 fn main() {
 	#[cfg(target_arch = "wasm32")]
@@ -34,6 +34,7 @@ fn make_panel(kind: &str, n: u64) -> DockPanel {
 			.into_any()
 		}),
 		min: MinSize::Steps { w: Step(3), h: Step(2) },
+		hidden: Hidden::Unmount,
 		..
 	}
 }

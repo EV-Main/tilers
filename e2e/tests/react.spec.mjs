@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test'
 
 const boot = async (page, query = '') => {
 	await page.goto('./' + query)
-	await expect(page.locator('.tl-slot')).toHaveCount(3, { timeout: 30_000 })
+	await expect(page.locator('.tl-slot[data-panel="leads"]')).toHaveCount(1, { timeout: 30_000 })
 }
 const tiles = (page) => page.locator('.tl-tile')
 const geometry = (page) => page.$$eval('.tl-tile', (els) => els.map((e) => e.getAttribute('style')))
@@ -32,7 +32,23 @@ test('the seed is every panel a tab of one tile filling the dock exactly', async
 	const tile = await tiles(page).first().boundingBox()
 	for (const k of ['x', 'y', 'width', 'height']) expect(Math.abs(tile[k] - frame[k]), 'tile ' + k + ': ' + tile[k] + " vs the frame's " + frame[k]).toBeLessThanOrEqual(1)
 	await expect(page.locator('[data-card="leads"]')).toBeVisible()
-	await expect(page.locator('[data-card="notes"]')).toBeHidden()
+	await expect(page.locator('[data-card="notes"]'), 'a hidden tab that unmounts is not rendered').toHaveCount(0)
+})
+
+test('a hidden panel unmounts unless it keeps: Leads keeps, Notes and Stats unmount', async ({ page }) => {
+	await boot(page)
+	await page.locator('[data-card="leads"] button').click()
+	await tab(page, 'Notes').click()
+	await page.locator('[data-card="notes"] button').click()
+	await expect(page.locator('[data-card="notes"] button')).toHaveText('notes: 1')
+	await expect(page.locator('[data-card="notes"]')).toBeVisible()
+	await expect(page.locator('[data-card="leads"]'), 'kept, hidden').toBeHidden()
+	await tab(page, 'Stats').click()
+	await expect(page.locator('[data-card="notes"]')).toHaveCount(0)
+	await tab(page, 'Leads').click()
+	await expect(page.locator('[data-card="leads"] button'), 'its state kept').toHaveText('leads: 1')
+	await tab(page, 'Notes').click()
+	await expect(page.locator('[data-card="notes"] button'), 'mounted afresh').toHaveText('notes: 0')
 })
 
 test('a tall card scrolls inside the tile body', async ({ page }) => {

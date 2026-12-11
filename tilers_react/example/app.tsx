@@ -42,9 +42,9 @@ function Card({ name, rows }: { name: string; rows: number }) {
 }
 
 const panels: Panel[] = [
-  { id: "leads", title: "Leads", content: <Card name="leads" rows={200} />, min: { w: 12, h: 6, unit: "rem" } },
-  { id: "notes", title: "Notes", content: <Card name="notes" rows={3} /> },
-  { id: "stats", title: "Stats", content: <Card name="stats" rows={5} /> },
+  { id: "leads", title: "Leads", content: <Card name="leads" rows={200} />, hidden: "keep", min: { w: 12, h: 6, unit: "rem" } },
+  { id: "notes", title: "Notes", content: <Card name="notes" rows={3} />, hidden: "unmount" },
+  { id: "stats", title: "Stats", content: <Card name="stats" rows={5} />, hidden: "unmount" },
 ];
 
 export function App() {

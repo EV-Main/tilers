@@ -27,3 +27,13 @@ pub use model::{
 pub use state::{ContentSlot, Frame, Ghost, Grip, Notice, PackedState};
 #[cfg(target_arch = "wasm32")]
 pub use state::{framed, least_widths, tile_at};
+
+/// What a panel's content does while it isn't shown (an inactive tab, under a maximized tile, not in the layout).
+/// Shown content is never remounted by a gesture either way.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Hidden {
+	/// Unmounted, and mounted afresh when shown: its state lives in the host.
+	Unmount,
+	/// Stays mounted under `display:none`, keeping inner state (a live map, scroll, focus).
+	Keep,
+}

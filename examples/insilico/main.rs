@@ -29,7 +29,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 use market::{Market, xorshift};
-use tilers_dioxus::{Config, DockPanel, Group, GroupId, Keys, LockScope, LockToggle, MinSize, PackedApi, PackedArea, PanelId, Step, Store, Tile};
+use tilers_dioxus::{Config, DockPanel, Group, GroupId, Hidden, Keys, LockScope, LockToggle, MinSize, PackedApi, PackedArea, PanelId, Step, Store, Tile};
 
 /// The catalog of insilico-style windows. Each declares its title, default size, and a per-type
 /// [`MinSize`] (in whichever unit reads naturally).
@@ -131,6 +131,10 @@ fn panel_of(kind: Kind, id: PanelId) -> DockPanel {
 		title: kind.title().into(),
 		content: rsx! { KindView { kind } },
 		min: kind.min(),
+		hidden: match kind {
+			Kind::PlaceOrder => Hidden::Keep, // a half-typed order survives a tab switch
+			_ => Hidden::Unmount,
+		},
 		..
 	}
 }

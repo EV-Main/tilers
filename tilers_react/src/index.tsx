@@ -15,6 +15,8 @@ export interface Panel {
   id: string;
   title: string;
   content: ReactNode;
+  /** While not shown (an inactive tab, under a maximized tile, closed): `"unmount"` drops the element, `"keep"` keeps it mounted and hidden, with its state. */
+  hidden: "unmount" | "keep";
   /** What the content needs below the tile's header; none = nothing beyond the chrome. */
   min?: { w: number; h: number; unit: "px" | "rem" };
   /** Where a fresh layout puts it, in `columns`; panels sharing a rect open as the tabs of one tile. */
@@ -70,7 +72,7 @@ export const Dock = forwardRef<DockHandle, DockProps>(function Dock({ panels, co
   });
 
   const shape = JSON.stringify({
-    panels: panels.map((p) => [p.id, p.at]),
+    panels: panels.map((p) => [p.id, p.at, p.hidden]),
     columns,
     store: store === undefined ? null : "key" in store ? store.key : "host",
     publish: onPublish !== undefined,
@@ -84,7 +86,7 @@ export const Dock = forwardRef<DockHandle, DockProps>(function Dock({ panels, co
       const { panels, published } = latest.current;
       const st = hooks.current.store;
       const seeds = panels.map((p) => {
-        const s = new Seed(p.id, p.title, p.min?.w ?? 0, p.min?.h ?? 0, p.min?.unit === "px" ? Unit.Px : Unit.Rem);
+        const s = new Seed(p.id, p.title, p.min?.w ?? 0, p.min?.h ?? 0, p.min?.unit === "px" ? Unit.Px : Unit.Rem, p.hidden === "keep");
         return p.at ? s.at(p.at.x, p.at.y, p.at.w, p.at.h) : s;
       });
       const bind = (b: ElementBinding) => {
@@ -117,7 +119,13 @@ export const Dock = forwardRef<DockHandle, DockProps>(function Dock({ panels, co
         new Map(Object.entries(published ?? {})),
         hooks.current.onPublish && ((band: Band, json: string) => hooks.current.onPublish!(band, json)),
         keys === "page" ? bind : undefined,
-        (id: string, el: HTMLElement) => setSlots((m) => new Map(m).set(id, el)),
+        (id: string, el: HTMLElement | null) =>
+          setSlots((m) => {
+            const next = new Map(m);
+            if (el) next.set(id, el);
+            else next.delete(id);
+            return next;
+          }),
         hooks.current.onAdd && ((tile: bigint) => hooks.current.onAdd!(tile)),
       );
       live.current = dock;

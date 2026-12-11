@@ -13,6 +13,7 @@ mod actions;
 mod carry;
 mod fill;
 mod float;
+mod hidden;
 mod keys;
 mod locked;
 mod mins;

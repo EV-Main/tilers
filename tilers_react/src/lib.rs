@@ -19,7 +19,7 @@ use leptos::{
 };
 use send_wrapper::SendWrapper;
 use tilers_leptos::{
-	Band, Config, DockPanel, Group, GroupId, Keys, MinSize, PackedApi, PackedArea, PanelId, Store,
+	Band, Config, DockPanel, Group, GroupId, Hidden, Keys, MinSize, PackedApi, PackedArea, PanelId, Store,
 	keys::{Binding, Chord, Leaf, Node},
 };
 use wasm_bindgen::prelude::*;
@@ -33,12 +33,13 @@ pub enum Unit {
 	Rem,
 }
 
-/// One panel: what its content needs (`0` = nothing beyond the chrome), and where a fresh layout puts it.
+/// One panel: what its content needs (`0` = nothing beyond the chrome), whether it stays mounted while hidden, and where a fresh layout puts it.
 #[wasm_bindgen]
 pub struct Seed {
 	id: PanelId,
 	title: String,
 	min: MinSize,
+	hidden: Hidden,
 	/// `x, y, w, h` in the host's columns; panels sharing one open as the tabs of one tile.
 	at: Option<(u32, u32, u32, u32)>,
 }
@@ -47,9 +48,10 @@ pub struct Seed {
 impl Seed {
 	//#[codestyle::skip(swappable-args)]
 	#[wasm_bindgen(constructor)]
-	pub fn new(id: String, title: String, min_w: f64, min_h: f64, unit: Unit) -> Self {
+	pub fn new(id: String, title: String, min_w: f64, min_h: f64, unit: Unit, keep: bool) -> Self {
 		Self {
 			min: min(&id, min_w, min_h, unit),
+			hidden: if keep { Hidden::Keep } else { Hidden::Unmount },
 			id: PanelId(id),
 			title,
 			at: None,
@@ -150,7 +152,7 @@ impl Dock {
 /// - the store: `store_key` (`localStorage`), or `saved` (band → layout JSON the host fetched) with `save(band, json)`, or neither.
 /// - `published`: band → a default layout, opened when the store has none; `on_publish(band, json)` binds `leader S`.
 /// - `bind(binding) -> unbind`: the page's keymap is the host's, and takes the dock's bindings; `None` ⇒ a listener of its own.
-/// - `on_slot(id, el)` fires once per panel, when its slot mounts; `on_add(gid)` is each tile's `+`.
+/// - `on_slot(id, el)` fires when a panel's slot mounts, `on_slot(id, null)` when it unmounts; `on_add(gid)` is each tile's `+`.
 #[wasm_bindgen]
 pub fn mount(
 	root: HtmlElement,
@@ -381,10 +383,17 @@ fn slot(seed: &Seed, on_slot: &SendWrapper<Function>) -> DockPanel {
 		id: seed.id.clone(),
 		title: seed.title.clone(),
 		min: seed.min,
+		hidden: seed.hidden,
 		content: Arc::new(move || {
 			let node = NodeRef::<leptos::html::Div>::new();
 			let (id, on_slot) = (id.clone(), on_slot.clone());
 			let key = id.0.clone();
+			on_cleanup({
+				let (id, on_slot) = (id.clone(), on_slot.clone());
+				move || {
+					on_slot.call2(&JsValue::NULL, &JsValue::from_str(&id.0), &JsValue::NULL).expect("on_slot handler threw");
+				}
+			});
 			node.on_load(move |el| {
 				on_slot.call2(&JsValue::NULL, &JsValue::from_str(&id.0), &el).expect("on_slot handler threw");
 			});

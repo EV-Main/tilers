@@ -12,7 +12,7 @@ use std::{
 use dioxus::{html::input_data::MouseButton, prelude::*};
 #[cfg(target_arch = "wasm32")]
 use tilers_core::Keys;
-use tilers_core::{Band, CSS, Config, Frame, Group, GroupId, MinSize, PackedState, PanelId};
+use tilers_core::{Band, CSS, Config, Frame, Group, GroupId, Hidden, MinSize, PackedState, PanelId};
 
 use crate::{lock::Scope, panel::DockPanel};
 
@@ -632,6 +632,7 @@ pub fn PackedArea(
 					div {
 						key: "{panel.id.0}",
 						class: "tl-render-overlay",
+						"data-panel": "{panel.id.0}",
 						"data-tile": content.get(&panel.id).map(|s| s.group.0.to_string()),
 						style: content.get(&panel.id).map(|s| s.style.clone()).unwrap_or_else(|| "display:none;".to_string()),
 						// Clicking a pane's body focuses it too (not just its header/tab), so pane keybinds act
@@ -644,7 +645,9 @@ pub fn PackedArea(
 								}
 							}
 						},
-						{panel.content.clone()}
+						if panel.hidden == Hidden::Keep || content.get(&panel.id).is_some_and(|s| s.shown) {
+							{panel.content.clone()}
+						}
 					}
 				}
 			}

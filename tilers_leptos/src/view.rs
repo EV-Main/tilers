@@ -16,7 +16,7 @@ use std::{
 use leptos::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use tilers_core::Keys;
-use tilers_core::{Band, CSS, Config, Group, GroupId, MinSize, PackedState, PanelId, model::serial::LoadError};
+use tilers_core::{Band, CSS, Config, Group, GroupId, Hidden, MinSize, PackedState, PanelId, model::serial::LoadError};
 
 use crate::{lock::Scope, panel::DockPanel};
 
@@ -408,6 +408,8 @@ pub fn PackedArea(
 		});
 	}
 
+	let slots = Memo::new(move |_| state.with(|s| s.content_slots()));
+
 	view! {
 		<style>{CSS}</style>
 		<div
@@ -465,31 +467,33 @@ pub fn PackedArea(
 						let pid = panel.id.clone();
 						let pid_click = panel.id.clone();
 						let pid_over = panel.id.clone();
+						let pid_mount = panel.id.clone();
 						let content = panel.content.clone();
+						let keep = panel.hidden == Hidden::Keep;
+						let mounted = Memo::new(move |_| {
+							keep || slots.with(|m| m.get(&pid_mount).is_some_and(|sl| sl.shown))
+						});
 						view! {
 							<div
 								class="tl-render-overlay"
-								data-tile=move || {
-									state.with(|s| s.content_slots().get(&pid_over).map(|sl| sl.group.0.to_string()))
-								}
+								data-panel=panel.id.0.clone()
+								data-tile=move || slots.with(|m| m.get(&pid_over).map(|sl| sl.group.0.to_string()))
 								style=move || {
-									state
-										.with(|s| {
-											s.content_slots()
+									slots
+										.with(|m| {
+											m
 												.get(&pid)
 												.map(|sl| sl.style.clone())
 												.unwrap_or_else(|| "display:none;".to_string())
 										})
 								}
 								on:pointerdown=move |_| {
-									if let Some(g) = state
-										.with_untracked(|s| s.content_slots().get(&pid_click).map(|sl| sl.group))
-									{
+									if let Some(g) = slots.with_untracked(|m| m.get(&pid_click).map(|sl| sl.group)) {
 										state.update(|s| s.focus(g));
 									}
 								}
 							>
-								{content()}
+								{move || mounted.get().then(|| content())}
 							</div>
 						}
 					}

@@ -22,6 +22,9 @@ before.
   hovered tile.
 - `header.spec.mjs` — a tile narrowed by its grip: its tabs give way first, down to their titles' first
   words, then its buttons fold from the left; the `✕` stays, and the tile stops at its header's least.
+- `hidden.spec.mjs` — a hidden tab's content leaves the DOM (a half-typed chat draft is gone when shown again),
+  unless its panel keeps it (Place Order's typed quantity survives); a tile dragged over another's header and on
+  keeps both their content nodes.
 - `float.spec.mjs` — `⧉` lifts a tile into the float layer with every content node kept, the grid
   filling in; a float stays put while the dock scrolls; its header moves it, `⊟` docks it, dragging its
   tab onto a header joins that tile; a host opens one straight into the layer.
@@ -40,7 +43,8 @@ before.
   before the parent's `host` answer; a published layout opens fresh, the browser's cache beats it;
   `leader S` posts `publish` only if allowed, and a `notify` reply shows in the toast; no flag, no messages.
 - `react.spec.mjs` — `@evinvest/tilers-react` through `tilers_react/example` (plain React cards, the host's server
-  played by sessionStorage): the seed is one tabbed tile matching its parent's box, a tall card scrolls in
+  played by sessionStorage): the seed is one tabbed tile matching its parent's box, a hidden `"unmount"` tab is not
+  rendered while the `"keep"` one keeps its state, a tall card scrolls in
   the tile body, a saved layout handed back in after a reload is the same arrangement and reset is the seed,
   a corrupt one is a console miss that leaves the host's copy, and `keys="page"` hands the page's keymap the
   leader's commands as `ev:keymap` (running one by id saves) while `Alt+z` does nothing. Chromium only, as

@@ -1503,13 +1503,20 @@ impl PackedState {
 
 	/// The flat, id-keyed content overlay: for every panel the layout hosts, its inline style
 	/// (positioned over its tile's body from the same grid rect, `display:none` unless active /
-	/// hidden while carried by the ghost) and its host group (a body click focuses it). Panels the
-	/// binding knows but the layout doesn't simply aren't in the map — the binding hides them.
+	/// hidden while carried by the ghost), its host group (a body click focuses it) and whether it is
+	/// [`shown`](ContentSlot::shown). Panels the binding knows but the layout doesn't aren't in the map.
 	pub fn content_slots(&self) -> HashMap<PanelId, ContentSlot> {
 		let g = self.preview();
 		let (sw, sh) = self.step();
 		let hidden = self.ghost_hidden(&g);
 		let maximized = self.live(self.maximized);
+		// The committed grid too: what showed when a gesture started stays shown until it settles, so a drag never unmounts it.
+		let shown: HashSet<PanelId> = [&g, &self.grid]
+			.into_iter()
+			.flat_map(|g| g.cells.iter().map(|c| &c.group).chain(g.floats.iter().map(|f| &f.group)))
+			.filter(|group| maximized.is_none_or(|m| m == group.id))
+			.map(|group| group.active_panel().clone())
+			.collect();
 		let mut map = HashMap::new();
 		for cell in &g.cells {
 			let active = cell.group.active_panel().clone();
@@ -1519,7 +1526,14 @@ impl PackedState {
 				} else {
 					slot_style(maximized, cell.group.id, cell.x, cell.y, cell.w, cell.h, id == &active, sw, sh, self.title_h())
 				};
-				map.insert(id.clone(), ContentSlot { style, group: cell.group.id });
+				map.insert(
+					id.clone(),
+					ContentSlot {
+						style,
+						group: cell.group.id,
+						shown: shown.contains(id),
+					},
+				);
 			}
 		}
 		let (sw, sh, chrome) = (self.step_px.0, self.step_px.1, self.title_h());
@@ -1532,8 +1546,8 @@ impl PackedState {
 				(x as f64 * sw, y as f64 * sh, w as f64 * sw, h as f64 * sh)
 			};
 			for id in &f.group.tabs {
-				let shown = !hidden.contains(id) && id == f.group.active_panel() && maximized.is_none_or(|m| m == gid);
-				let style = if shown {
+				let visible = !hidden.contains(id) && id == f.group.active_panel() && maximized.is_none_or(|m| m == gid);
+				let style = if visible {
 					// Under its frame, which paints its border and grips over it: the frame's body is see-through.
 					let (l, t, w, h) = rect;
 					format!(
@@ -1543,7 +1557,14 @@ impl PackedState {
 				} else {
 					"display:none;".to_string()
 				};
-				map.insert(id.clone(), ContentSlot { style, group: gid });
+				map.insert(
+					id.clone(),
+					ContentSlot {
+						style,
+						group: gid,
+						shown: shown.contains(id),
+					},
+				);
 			}
 		}
 		map
@@ -1675,9 +1696,12 @@ pub struct Tab {
 }
 
 /// A panel's slot in the content overlay: its inline style and host group.
+#[derive(Clone, Debug, PartialEq)]
 pub struct ContentSlot {
 	pub style: String,
 	pub group: GroupId,
+	/// On screen, or carried by the drag ghost: its content must be mounted, whatever its [`Hidden`](crate::Hidden).
+	pub shown: bool,
 }
 /// The floating drag ghost: the header it carries, top-left in client px, and its size in px.
 pub struct Ghost {
@@ -1840,7 +1864,7 @@ fn report(msg: &str) {
 
 //#[codestyle::skip(swappable-args)]
 /// Inline style placing a panel's content over its tile's body from the grid rect — the same math
-/// the skeleton uses, so the two cannot drift apart. Inactive tabs stay mounted but `display:none`;
+/// the skeleton uses, so the two cannot drift apart. Inactive tabs are `display:none`;
 /// a maximized group's active panel fills the container below the chrome, all others hidden.
 fn slot_style(maximized: Option<GroupId>, group: GroupId, x: u32, y: u32, w: u32, h: u32, active: bool, step_w: f64, step_h: f64, chrome_h: f64) -> String {
 	if let Some(mg) = maximized {

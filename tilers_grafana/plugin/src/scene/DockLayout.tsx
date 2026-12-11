@@ -161,6 +161,7 @@ function DockLayoutRenderer({ model }: SceneComponentProps<DockLayout>) {
     return {
       id: key,
       title: titles.get(key) ?? p.state.title,
+      hidden: 'keep', // a precompile measures in the slot of a panel not yet shown
       min,
       at: { x: g.x!, y: g.y!, w: g.w, h: g.h },
       content: (

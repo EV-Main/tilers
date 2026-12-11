@@ -2,7 +2,7 @@ Hand `PackedArea` a `Signal` of `DockPanel`s (id + title + the content to render
 
 ```rust
 use dioxus::prelude::*;
-use tilers_dioxus::{Config, DockPanel, Group, MinSize, PackedApi, PackedArea, PanelId, Store};
+use tilers_dioxus::{Config, DockPanel, Group, Hidden, MinSize, PackedApi, PackedArea, PanelId, Store};
 
 fn app() -> Element {
     let panels = use_signal(Vec::<DockPanel>::new);
@@ -15,7 +15,7 @@ fn app() -> Element {
         for (id, title) in [("chart", "Chart"), ("orders", "Orders")] {
             let id = PanelId(id.into());
             let min = MinSize::Px { w: 240.0, h: 120.0 }; // the content box, below the title bar
-            panels.write().push(DockPanel { id: id.clone(), title: title.into(), content: rsx! { "…" }, min, .. });
+            panels.write().push(DockPanel { id: id.clone(), title: title.into(), content: rsx! { "…" }, min, hidden: Hidden::Unmount, .. });
             let gid = api.mint_group_id();
             api.place(Group::new(gid, id), 22, 16);
         }
@@ -51,6 +51,8 @@ let on_add = Callback::new(move |group: GroupId| catalog.set(Some(group)));
 **Floating.** A float is a group above the grid, never a cell: `⧉` (or `leader z`) lifts a tile out where it shows, and the grid settles into its space; `⊟` (or `leader z` again) docks it where it shows, as if dropped there — onto a header it joins that tile, over a body it displaces below it, in open space it packs. Its header moves it, its edges and corner resize it (in grid steps, held inside the view), any press raises it, and dragging one of its tabs docks it exactly where a tile drag would land, with the same preview. It stays put while the grid scrolls under it, its content is the same mounted node throughout, and floats are saved with the band's layout. A host opens one directly with `api.float(group, w, h)` (centered, on top) or toggles one with `api.toggle_float(group)`. A float is not a drop target: a drag over it lands on the grid beneath.
 
 **Mins** belong to the panel: `MinSize::Px`/`Rem` size its content box, `Steps` the whole tile. Every tile is floored to the max over its tabs, re-resolved on every measure, so a px need holds however short the window gets; a want the floor overrode comes back once the floor drops. Edit a panel's `min` in `panels` to re-floor it.
+
+**Hidden content** is the panel's to say, beside its `min`: `hidden: Hidden::Unmount` drops its content while it isn't shown (an inactive tab, under a maximized tile, not in the layout) and mounts it afresh when it is; `Hidden::Keep` keeps it mounted under `display:none`, for state that lives in the content (a live map, a half-typed form). Either way, shown content keeps its node through every drag, float and dock. In React it is `hidden: "unmount" | "keep"`.
 
 **Bands and the store.** A container width classifies into one of three `Band`s — `sm`/`md`/`xl` — each keeping its own arrangement, because a phone doesn't want a desktop's tiling. `Config::store` is where `leader s` saves the band's layout and where entering the band restores it from, before your code runs:
 

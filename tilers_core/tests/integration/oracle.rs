@@ -147,6 +147,9 @@ pub fn check_in_flight(world: &World) -> Result<(), String> {
 	// insetting the chrome band in `calc` — so their grid-derived terms must be identical, and a
 	// visible slot with no frame under it means the two disagree about what the layout even holds.
 	for (panel, slot) in state.content_slots() {
+		if !slot.shown && !slot.style.contains("display:none") {
+			return Err(format!("panel {} renders, yet isn't shown, so a binding may unmount it: {}", panel.0, slot.style));
+		}
 		let Some(s) = rect(&slot.style) else { continue };
 		let Some(f) = frames.iter().find(|f| f.gid == slot.group).and_then(|f| rect(&f.style)) else {
 			return Err(format!("panel {} renders at {s:?} with no frame for its group {:?}", panel.0, slot.group));

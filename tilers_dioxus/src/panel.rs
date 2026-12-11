@@ -3,22 +3,19 @@
 //! where an app injects its own widget for each panel id while the library owns layout.
 
 use dioxus::prelude::*;
-use tilers_core::{MinSize, PanelId};
+use tilers_core::{Hidden, MinSize, PanelId};
 
 /// One widget the consumer hands to [`PackedArea`](crate::view::PackedArea). The `content`
-/// `Element` is rendered once per panel in a stable, id-keyed list inside the content-overlay
-/// layer — never re-parented when the layout changes — so the component instance (and any inner
-/// JS state, e.g. a live map) is preserved. Core only ever needs the `id` + `title`; this Dioxus
-/// VNode is placed by the binding's overlay loop.
+/// `Element` is rendered in its panel's wrapper in a stable, id-keyed list inside the content-overlay
+/// layer — never re-parented when the layout changes — so while shown its component instance (and any
+/// inner JS state, e.g. a live map) is preserved. While hidden it is mounted only if `hidden` says [`Hidden::Keep`].
 ///
 /// `label` is what its tab shows, `title` when `None`; the drag ghost and the help name it by `title`.
 /// A press on a control in it (a button, a link, a field) is the control's, never the tab's. The tab's
 /// close is the framework's, after the label. Short of room the tab narrows to the label's min-content, so
 /// what must stay whole is unbreakable (`white-space: nowrap`) and the rest breaks anywhere (`word-break: break-all`); one line shows.
 ///
-/// `content` is an eagerly-built `VNode`; that is fine because the overlay diffs by key, not by
-/// tree position. If lazy construction is ever needed, swap to `Callback<PanelId, Element>` — the
-/// overlay's keying contract stays identical.
+/// `content` is an eagerly-built `VNode`: what is costly belongs in its component, which runs only while mounted.
 #[derive(Clone, PartialEq)]
 pub struct DockPanel {
 	pub id: PanelId,
@@ -26,5 +23,6 @@ pub struct DockPanel {
 	pub content: Element,
 	/// What the content needs to stay legible; every tile hosting it is floored to fit.
 	pub min: MinSize,
+	pub hidden: Hidden,
 	pub label: Option<Element> = None,
 }
