@@ -101,17 +101,17 @@
         };
         combined = v_flakes.utils.combine { inherit rust; modules = [ rs js github readme ]; };
 
-        # The crate graph pins wasm-bindgen =0.2.125, and the CLI must match it; nixpkgs carries another.
+        # The CLI must match Cargo.lock's wasm-bindgen; nixpkgs carries another.
         wasm-bindgen-cli = pkgs.buildWasmBindgenCli rec {
           src = pkgs.fetchCrate {
             pname = "wasm-bindgen-cli";
-            version = "0.2.125";
-            hash = "sha256-zRawtjxMOdTMX+mZaiNR3YYfTiZJhf9qj7kXSSeMxrc=";
+            version = "0.2.130";
+            hash = "sha256-9Og1O/6/VC3sc5hBjoIWBErmLW2UHGMsTQO+6+m/dng=";
           };
           cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
             inherit src;
             inherit (src) pname version;
-            hash = "sha256-aZCfgR23Qb0Pn4Mm4ToMtuuRQqSJjXCR9li/VvP5CTM=";
+            hash = "sha256-j81sUf1m5yXU4FJfGj7GV+hdqVCV8mRmNb0QIsMCjqw=";
           };
         };
         # Prod runs 12.3.1 and the plugin builds against its libraries; nixpkgs is a major ahead.
@@ -278,8 +278,8 @@
               openssl
               pkg-config
               rust
-              # nixpkgs dioxus-cli vendors wasm-bindgen 0.2.118 but the crate graph pins =0.2.125;
-              # dx uses the matching external binary if present: `cargo binstall wasm-bindgen-cli@0.2.125`.
+              # nixpkgs dioxus-cli vendors wasm-bindgen 0.2.118, not Cargo.lock's;
+              # dx uses the matching external binary if present: `wasm-bindgen-cli` below.
               dioxus-cli
               # Serves the Leptos CSR example: `nix run .#dev -- leptos`.
               trunk

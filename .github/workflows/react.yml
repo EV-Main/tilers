@@ -30,7 +30,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: taiki-e/install-action@v2
         with:
-          tool: wasm-bindgen-cli@0.2.125
+          tool: wasm-bindgen-cli@0.2.130
       # Ubuntu's binaryen exports wasm-bindgen's externref table as the funcref one; 132 is what was verified.
       - name: binaryen
         run: |

@@ -28,7 +28,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: taiki-e/install-action@v2
         with:
-          tool: dioxus-cli,wasm-bindgen-cli@0.2.125
+          tool: dioxus-cli,wasm-bindgen-cli@0.2.130
       # dx --release runs wasm-opt; install it so the build doesn't depend on dx auto-fetching it.
       - run: sudo apt-get update && sudo apt-get install -y binaryen
       # Pages serves this project site under /tilers/; base_path is baked into the
